@@ -1,0 +1,171 @@
+
+import h5py
+import numpy as np
+import pandas as pd
+from datetime import datetime
+import matplotlib.pyplot as plt
+from netCDF4 import Dataset as NetCDFFile
+from pyproj import Proj,crs,transform
+from scipy.io import loadmat, savemat
+from pyhdf import SD
+from scipy.interpolate import griddata
+from os import listdir
+
+import matplotlib
+from mpl_toolkits.basemap import Basemap
+from matplotlib.colors import LogNorm
+from mpl_toolkits.axes_grid1 import make_axes_locatable
+from utils.visualization import basemap_namhae
+from utils.data_loader import create_dt_range
+
+font_size=24
+plt.rcParams["font.family"] = 'Times New Roman'
+# plt.rcParams['font.family'] = 'NanumGothic'
+matplotlib.rcParams['axes.unicode_minus'] = False
+matplotlib.rcParams.update({'font.size': font_size})
+matplotlib.rcParams["figure.facecolor"]='white'
+
+# 경로
+variable='POC'
+data_dir='/home/parksh/share/chl/data/MODIS/poc'
+figure_save_path=f'../figure/org_data/MODIS/{variable}'
+
+# 1. 파일 구조 확인
+# mohid POC(입자성 유기탄소)
+def read_poc(cnt_dt,check_vars=False):
+    year=cnt_dt.year; month=cnt_dt.month
+    data_dir='/home/parksh/share/chl/data/MODIS/poc'
+    data_fn=f'AQUA_MODIS.{cnt_dt.strftime("%Y%m%d")}.L3m.DAY.POC.poc.4km.nc'
+    print(data_fn)
+
+    fn_path=f'{data_dir}/{year}/{data_fn}'
+    enc=NetCDFFile(fn_path,encoding='CP949')
+
+    # 변수 목록 확인
+    if check_vars:
+        for ei in enc.variables:
+            print(enc.variables[ei])   
+        
+    # 변수 읽기
+    poc=enc.variables['poc'][:]
+    lon=enc.variables['lon'][:].data
+    lat=enc.variables['lat'][:].data
+    enc.close()
+    
+    # 마스크된 부분 날리기
+    poc=np.where(poc.mask,np.nan,poc)
+    poc=np.where(poc==-32767,np.nan,poc)
+    return lat, lon, poc
+
+cnt_dt=datetime(2021,1,27)
+year=cnt_dt.year; month=cnt_dt.month
+lat, lon,poc=read_poc(cnt_dt,check_vars=True)
+
+print(np.nanmin(poc))
+print(np.nanmax(poc))
+
+
+
+# 2. 공간해상도
+# 위경도 거리구하는 함수
+def haversine(lat1, lon1, lat2, lon2):
+    R = 6371;  
+    lat1, lon1, lat2, lon2 = map(np.deg2rad, [lat1, lon1, lat2, lon2])
+    dlat = lat2 - lat1 
+    dlon = lon2 - lon1 
+    a = np.sin(dlat/2)**2 + np.cos(lat1) * np.cos(lat2) * np.sin(dlon/2)**2
+    c = 2 * np.arcsin(np.sqrt(a)) 
+    total_km = R * c 
+    return total_km
+print('위도:',lat[1]-lat[0])
+print('경도:',lon[1]-lon[0])
+print(haversine(lat[0], lon[0], lat[1], lon[0]),'km')
+
+
+# orginal data 그리기
+# 1) 전체 영역
+def draw_entire_area(cnt_dt,lat,lon,var):
+    urcrnrlat,llcrnrlat,llcrnrlon,urcrnrlon=lat.max(), lat.min(), lon.min(), lon.max()
+
+    plt.figure(figsize = (20, 15))
+    figure_fn=f'{variable}_{cnt_dt.strftime("%Y%m%d")}'
+    m = Basemap()
+    # m = Basemap(projection='merc',lat_0=(urcrnrlat+llcrnrlat)/2, lon_0=(llcrnrlon+urcrnrlon)/2, resolution = 'h', 
+    #                 urcrnrlat=urcrnrlat, llcrnrlat=llcrnrlat, llcrnrlon=llcrnrlon, urcrnrlon=urcrnrlon)
+    m.drawcoastlines()  
+    m.drawcountries()   
+    m.fillcontinents(color='lightgray')
+    m.drawmapboundary()
+
+    # 위경도 표시
+    parallels = np.arange(-80.,80.,20)
+    m.drawparallels(parallels,labels=[1,0,0,0],linewidth=0.1)
+    meridians = np.arange(-180.,180.,40)
+    m.drawmeridians(meridians,labels=[True,False,False,True],linewidth=0.1)
+
+    lons, lats = np.meshgrid(lon,lat)
+    x, y = m(lons, lats)
+
+    # 로그 스케일로 데이터 정규화
+    norm = LogNorm(vmin=10, vmax=1000)
+    pcm = m.pcolormesh(x,y,var,cmap='jet',norm=norm)
+
+    ax = plt.gca()
+    divider = make_axes_locatable(ax)
+    cax = divider.append_axes("right", size="5%", pad=0.05)
+    cb = plt.colorbar(pcm,cax=cax,label='POC $(mg/m^3)$', ticks=[10,20,50,100,200,500,1000],format='%.0f')
+
+    plt.tight_layout()
+    plt.savefig(f'{figure_save_path}/entire_area/{figure_fn}',bbox_inches='tight')
+
+
+
+# 2) target 영역
+dt_range=create_dt_range(2021)
+for cnt_dt in dt_range:
+    figure_fn=f'{variable}_{cnt_dt.strftime("%Y%m%d")}.png'
+
+    if figure_fn in listdir(f'{figure_save_path}/target_area/'):
+        continue
+    
+    # nc파일 읽기
+    lat, lon, poc=read_poc(cnt_dt,check_vars=False)
+    poc[poc<0]=np.nan
+    # 전체 영역 데이터 그리기
+    if cnt_dt.day==1:
+        draw_entire_area(cnt_dt,lat,lon,poc)
+        
+
+    # target area에 해당하는 그리드 인덱스 찾기
+    def find_target_grid(lat,lon,var):
+        tgt_lats = np.where((lat>=33.945034-0.5)&(lat<=35.10608+0.5))[0]
+        tgt_lons = np.where((lon>=126.83982-0.5)&(lon<=128.82256+0.5))[0]
+        lat = lat[tgt_lats[0]:tgt_lats[-1]]
+        lon = lon[tgt_lons[0]:tgt_lons[-1]]
+        var = var[tgt_lats[0]:tgt_lats[-1],tgt_lons[0]:tgt_lons[-1]]
+        idxs = [tgt_lats[0],tgt_lats[-1],tgt_lons[0],tgt_lons[-1]]
+        return idxs, lat,lon,var
+
+    idxs, lat, lon, poc = find_target_grid(lat,lon,poc)
+    print(poc.shape)
+
+    fig = plt.figure(figsize=(15,15),facecolor='white')
+    title=f'MODIS {variable} ({cnt_dt.strftime("%Y%m%d")})'
+    plt.title(title)
+    m = basemap_namhae()
+    lons, lats = np.meshgrid(lon,lat)
+    x, y = m(lons, lats)
+
+    # 로그 스케일로 데이터 정규화
+    norm = LogNorm(vmin=10, vmax=1000)
+    pcm = m.pcolormesh(x,y,poc,cmap='jet',norm=norm)
+
+    ax = plt.gca()
+    divider = make_axes_locatable(ax)
+    cax = divider.append_axes("right", size="5%", pad=0.05)
+    cb = plt.colorbar(pcm,cax=cax,label='POC $(mg/m^3)$', ticks=[10,20,50,100,200,500,1000],format='%.0f')
+
+    plt.tight_layout()
+    plt.savefig(f'{figure_save_path}/target_area/{figure_fn}',bbox_inches='tight')
+    del poc,lat,lon,x,y
+
