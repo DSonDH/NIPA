@@ -8,7 +8,7 @@ from omegaconf import OmegaConf
 from os import listdir
 from netCDF4 import Dataset as NetCDFFile
 from datetime import datetime, timedelta
-from legacy.data_preprocessing import speckle_removal
+from utils.data_preprocessing import speckle_removal
 
 # cfg = OmegaConf.load('/home/heejun/project/2023/RND_chlorophyll/conf/config.yaml')
 
