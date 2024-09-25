@@ -32,6 +32,20 @@ pip install -r requirements.txt
 ```
 
 ## 용어 정리
-  * 
+  * 좌표변환
+
 ## What I've done:
   - 
+
+## TODO:
+  - 좌표변환 (GOCI II가 정규격자로 된건지 아닌지는 희준씨가 확인해주신다고 함)
+    - 좌표변환 할려면 'src\데이터 가공 src (김희준 대리 작성, 방법론 참조)\utils\data_regrid.py' 이 코드 보면됨.
+    - mat파일이 필요하므로, 희준씨한테 받아야함
+    
+  - 스페클제거, IQR 이상치제거, 시간보간, 공간보간한 뒤에 가시화
+
+  - 학습에 쓸려면 다른 자료들도 재격자화 해서 (희준씨 코드모음 중에서 step4에 해당함) 받아야함
+    - 다른 자료들은 대부분 4km spatial resolution이라고 함. GOCI2가 250m니깐 다른 자료들을 쪼개서 linear? 혹은 희준씨가 한 방법을 적용해서 사용하면 됨.
+
+  - temporal resolution은 이미 daily로 통일했다고 함
+

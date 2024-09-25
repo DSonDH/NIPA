@@ -18,4 +18,5 @@ dependencies:
     - scipy==1.13.1
     - torch==2.4.1
     - torchvision==0.19.1
+    - requests-2.32.3
 prefix: C:\Users\ust21\anaconda3\envs\nipa

@@ -14,6 +14,7 @@ import matplotlib.pyplot as plt
 from mpl_toolkits.basemap import Basemap
 from matplotlib.colors import LogNorm
 from scipy.ndimage import generic_filter
+from pyproj import Proj, transform, crs
 
 
 def get_date_from_filename(filename):
@@ -40,12 +41,27 @@ def find_adjacent_dates(file_list, target_date):
 
 def load_data(file_path):
     """Load latitude, longitude, and chlorophyll-a data from a NetCDF file."""
-
-FIXME: 19년 1월 31일 nc파일 읽으려고하니깐 에러남.
-자료 새로받아야하는지 확인해보기
-[Errno -101] NetCDF: HDF error: 'E:/chlp\\2019\\01\\UST21_L3_Merged-Chla-1D_20190131.nc'
-
+    # FIXME: 19년 1월 31일 nc파일 읽으려고하니깐 에러남.
+    # 자료 새로받아야하는지 확인해보기
+    # [Errno -101] NetCDF: HDF error: 'E:/chlp\\2019\\01\\UST21_L3_Merged-Chla-1D_20190131.nc'
     ds = Dataset(file_path)
+
+    # test = Dataset(r"E:/chlp\\2019\\09\\UST21_L3_Merged-Chla-1D_20190905.nc")
+    # test1 = test.variables["merged_daily_Chl"][:].data
+
+    # start_date = datetime(1970, 1, 1)
+    # dt = np.array(
+    #     [
+    #         start_date + timedelta(seconds=int(h)) + timedelta(hours=9)
+    #         for h in test.variables["time"][:].data
+    #     ]
+    # )
+    # int(test.variables["time"][:].data)  # / (3600 * 24 * 365) + 1970
+
+    # test2 = Dataset(r"E:/chlp\\2023\\09\\UST21_L3_Merged-Chla-1D_20230905.nc")
+    # test2.variables["time"][:].data
+    # test2 = test2.variables["merged_daily_Chl"][:].data
+    # int(test.variables["time"][:].data) # / (3600 * 24 * 365) + 1970
 
     lat = ds.variables["lat"][:]
     lon = ds.variables["lon"][:]
@@ -199,6 +215,103 @@ def blur_with_nan_mean(arr):
     return generic_filter(arr, nanmean_filter, size=5)
 
 
+def draw_img(lat_cropped, lon_cropped, target_chla_cropped, target_date) -> None:
+    """원본 png 이미지 저장"""
+
+    plt.figure(figsize=(10, 8))
+    map = Basemap(
+        projection="merc",  # FIXME: 이거 좌표바꾸는거랑 다른가?
+        llcrnrlat=np.min(lat_cropped),
+        urcrnrlat=np.max(lat_cropped),
+        llcrnrlon=np.min(lon_cropped),
+        urcrnrlon=np.max(lon_cropped),
+        resolution="h",
+    )
+    x, y = map(lon_cropped, lat_cropped)
+    cmap = map.pcolormesh(
+        x,
+        y,
+        target_chla_cropped,
+        shading="auto",
+        cmap="jet",
+        norm=LogNorm(vmin=0.01, vmax=20),
+    )
+    map.drawcoastlines()
+    map.drawcountries()
+    map.fillcontinents(color="lightgray", lake_color="aqua")
+    plt.colorbar(cmap, label="Chlorophyll-a Concentration (mg/m^3)")
+    plt.title(
+        f'Original Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
+    )
+
+    # 경로가 없으면 생성
+    org_png_dir = "output/cropped_org_chl_png"
+    org_png_name = f"cropped_org_chl_{dates}.png"
+    if not os.path.exists(org_png_dir):
+        os.makedirs(org_png_dir)
+    org_png_path = org_png_dir + org_png_name
+    plt.tight_layout()
+    plt.savefig(org_png_path)
+
+    plt.clf()
+    plt.close("all")
+    del map
+    gc.collect()
+
+
+def draw_interpolated_img(
+    lat_cropped, lon_cropped, values, date, values_dummy=None
+) -> None:
+    """보간 데이터 png 이미지 저장"""
+    plt.figure(figsize=(10, 8))
+    map = Basemap(
+        projection="cyl",  # FIXME:
+        llcrnrlat=np.min(lat_cropped),
+        urcrnrlat=np.max(lat_cropped),
+        llcrnrlon=np.min(lon_cropped),
+        urcrnrlon=np.max(lon_cropped),
+        resolution="h",
+    )
+    x, y = map(lon_cropped, lat_cropped)
+    try:
+        cmap = map.pcolormesh(
+            x,
+            y,
+            values,
+            shading="auto",
+            cmap="jet",
+            norm=LogNorm(vmin=0.01, vmax=20),
+        )
+    except ValueError:
+        cmap = map.pcolormesh(
+            x,
+            y,
+            values_dummy,
+            shading="auto",
+            cmap="jet",
+            norm=LogNorm(vmin=0.01, vmax=20),
+        )
+    map.drawcoastlines()
+    map.drawcountries()
+    map.fillcontinents(color="lightgray", lake_color="aqua")
+    plt.colorbar(cmap, label="Chlorophyll-a Concentration (mg/m^3)")
+    plt.title(
+        f'Interpolated Chlorophyll-a Concentration for {date.strftime("%Y-%m-%d")}'
+    )
+    itp_png_dir = "output/cropped_itp_b_chl_png"
+    itp_png_name = f"cropped_itp_b_chl_{dates}.png"
+    if not os.path.exists(itp_png_dir):
+        os.makedirs(itp_png_dir)
+    itp_png_path = itp_png_dir + itp_png_name
+    plt.tight_layout()
+    plt.savefig(itp_png_path)
+
+    plt.clf()
+    plt.close("all")
+    del map
+    gc.collect()
+
+
 # ==============================================================================
 # ==============================================================================
 
@@ -257,66 +370,29 @@ for dates in date_str:
 
     # Crop data before temporal interpolation
     lat, lon, target_chla = load_data(target_file)
+    
 
+    # FIXME: crop하기 전에 lat, lon, target_chla를 바꾸라는건가?
+    # FIXME: 희준씨의 좌표변환 및 crop 코드 참고
     lat_cropped, lon_cropped, target_chla_cropped = crop_data(
         lat, lon, target_chla, lat_range, lon_range
     )
 
-    # 원본 png 이미지 저장
-    plt.figure(figsize=(10, 8))
-    map = Basemap(
-        projection="cyl",
-        llcrnrlat=np.min(lat_cropped),
-        urcrnrlat=np.max(lat_cropped),
-        llcrnrlon=np.min(lon_cropped),
-        urcrnrlon=np.max(lon_cropped),
-        resolution="h",
-    )
-    x, y = map(lon_cropped, lat_cropped)
-    cmap = map.pcolormesh(
-        x,
-        y,
-        target_chla_cropped,
-        shading="auto",
-        cmap="jet",
-        norm=LogNorm(vmin=0.01, vmax=20),
-    )
-    map.drawcoastlines()
-    map.drawcountries()
-    map.fillcontinents(color="lightgray", lake_color="aqua")
-    plt.colorbar(cmap, label="Chlorophyll-a Concentration (mg/m^3)")
-    plt.title(
-        f'Original Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
-    )
-
-    # 경로가 없으면 생성
-    org_png_dir = "output/cropped_org_chl_png"
-    org_png_name = f"cropped_org_chl_{dates}.png"
-    if not os.path.exists(org_png_dir):
-        os.makedirs(org_png_dir)
-    org_png_path = org_png_dir + org_png_name
-    plt.savefig(org_png_path)
-
-    plt.clf()
-    plt.close("all")
-    del map
-    gc.collect()
+    # crop한 이미지 저장
+    draw_img(lat_cropped, lon_cropped, target_chla_cropped, target_date)
 
     # 시간 보간
+    # FIXME: 시간보간할 충분한 데이터가 있는지 기준 추가하기
     if (
         os.path.exists(prev2_file)
         and os.path.exists(prev1_file)
         and os.path.exists(next1_file)
         and os.path.exists(next2_file)
     ):
-        try:
-            _, _, prev2_chla = load_data(prev2_file)
-            _, _, prev1_chla = load_data(prev1_file)
-            _, _, next1_chla = load_data(next1_file)
-            _, _, next2_chla = load_data(next2_file)
-        except OSError:
-            print(f"HDF error, skip {target_date}")
-            continue
+        _, _, prev2_chla = load_data(prev2_file)
+        _, _, prev1_chla = load_data(prev1_file)
+        _, _, next1_chla = load_data(next1_file)
+        _, _, next2_chla = load_data(next2_file)
 
         # Crop the data
         _, _, prev2_chla_cropped = crop_data(lat, lon, prev2_chla, lat_range, lon_range)
@@ -332,7 +408,7 @@ for dates in date_str:
         next2_chla_cropped = blur_with_nan_mean(next2_chla_cropped)
 
         # Perform temporal interpolation
-        interpolated_chla = interpolate_missing_date(
+        chla_TimeIntp = interpolate_missing_date(
             lat_cropped,
             lon_cropped,
             target_chla_cropped,
@@ -342,31 +418,29 @@ for dates in date_str:
             next2_chla_cropped,
         )
     else:
-        lat, lon, interpolated_chla = load_data(target_file)
-        lat_cropped, lon_cropped, interpolated_chla = crop_data(
-            lat, lon, interpolated_chla, lat_range, lon_range
+        lat_cropped, lon_cropped, chla_TimeIntp = crop_data(
+            lat, lon, target_chla, lat_range, lon_range
         )
         print("Not enough data to interpolate missing values.")
 
+        # 박스필터
+        # interpolated_chla = blur_with_nan_mean(interpolated_chla)
+
     date_time = time.time()
 
-    # 박스필터
-    # interpolated_chla = blur_with_nan_mean(interpolated_chla)
-
+    # FIXME: 충분한 공간데이터의 기준을 추가해야할듯?
     # 공간 데이터 충분할 시, 공간 보간 수행
-    if interpolated_chla is not None:
+    if chla_TimeIntp is not None:
         print("interpolated_chla is available")
-        spatially_interpolated_chla = spatial_interpolate(
-            lat_cropped, lon_cropped, interpolated_chla
-        )
-        if spatially_interpolated_chla is None:
+        chla_SpaceIntp = spatial_interpolate(lat_cropped, lon_cropped, chla_TimeIntp)
+        if chla_SpaceIntp is None:
             continue
     else:
         print("interpolated_chla is not available")
 
     # 육지 부분을 nan 마스킹
-    spatially_interpolated_chla = maskoceans(
-        lon_cropped, lat_cropped, spatially_interpolated_chla, inlands=True
+    chla_SpaceIntp = maskoceans(
+        lon_cropped, lat_cropped, chla_SpaceIntp, inlands=True
     ).data
 
     space_time = time.time()
@@ -379,60 +453,21 @@ for dates in date_str:
     )
 
     """Interpolated Image Creation"""
-    # 경로가 없으면 생성
     output_dir = "output/cropped_itp_chl_nc"
     output_filename = f"cropped_itp_chl_{dates}.nc"
+
     if not os.path.exists(output_dir):
         os.makedirs(output_dir)
     output_fn = output_dir + output_filename
+
     save_cropped_data_to_netcdf(
-        target_file, output_fn, lat_cropped, lon_cropped, spatially_interpolated_chla
+        target_file, output_fn, lat_cropped, lon_cropped, chla_SpaceIntp
     )
 
-    # 보간 데이터 png 이미지 저장
-    plt.figure(figsize=(10, 8))
-    map = Basemap(
-        projection="cyl",
-        llcrnrlat=np.min(lat_cropped),
-        urcrnrlat=np.max(lat_cropped),
-        llcrnrlon=np.min(lon_cropped),
-        urcrnrlon=np.max(lon_cropped),
-        resolution="h",
+    draw_interpolated_img(
+        lat_cropped,
+        lon_cropped,
+        chla_SpaceIntp,
+        target_date,
+        values_dummy=chla_TimeIntp,
     )
-    x, y = map(lon_cropped, lat_cropped)
-    try:
-        cmap = map.pcolormesh(
-            x,
-            y,
-            spatially_interpolated_chla,
-            shading="auto",
-            cmap="jet",
-            norm=LogNorm(vmin=0.01, vmax=20),
-        )
-    except ValueError:
-        cmap = map.pcolormesh(
-            x,
-            y,
-            interpolated_chla,
-            shading="auto",
-            cmap="jet",
-            norm=LogNorm(vmin=0.01, vmax=20),
-        )
-    map.drawcoastlines()
-    map.drawcountries()
-    map.fillcontinents(color="lightgray", lake_color="aqua")
-    plt.colorbar(cmap, label="Chlorophyll-a Concentration (mg/m^3)")
-    plt.title(
-        f'Interpolated Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
-    )
-    itp_png_dir = "output/cropped_itp_b_chl_png"
-    itp_png_name = f"cropped_itp_b_chl_{dates}.png"
-    if not os.path.exists(itp_png_dir):
-        os.makedirs(itp_png_dir)
-    itp_png_path = itp_png_dir + itp_png_name
-    plt.savefig(itp_png_path)
-
-    plt.clf()
-    plt.close("all")
-    del map
-    gc.collect()
