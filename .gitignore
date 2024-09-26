@@ -26,6 +26,10 @@ data/cctv
 # gitignore에서 예외처리하는 방법은 생각보다 복잡함.
 # https://nochoco-lee.tistory.com/48
 # outputs
+!output/
+output/*
+!output/.gitkeep
+
 !outputs/
 outputs/*
 !outputs/.gitkeep
@@ -34,6 +38,10 @@ outputs/*
 !results/
 results/*
 !results/.gitkeep
+
+!result/
+result/*
+!result/.gitkeep
 
 # db files
 *.db

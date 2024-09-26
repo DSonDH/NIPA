@@ -1,0 +1,158 @@
+import h5py
+import numpy as np
+import pandas as pd
+from datetime import datetime
+import matplotlib.pyplot as plt
+from netCDF4 import Dataset as NetCDFFile
+from pyproj import Proj, crs, transform
+from scipy.io import loadmat, savemat
+from pyhdf import SD
+from scipy.interpolate import griddata
+from os import listdir
+
+import matplotlib
+from mpl_toolkits.basemap import Basemap
+from mpl_toolkits.axes_grid1 import make_axes_locatable
+from utils.visualization import basemap_namhae
+from utils.data_loader import create_dt_range
+
+if __name__ == "__main__":
+
+    font_size = 24
+    plt.rcParams["font.family"] = "Times New Roman"
+    # plt.rcParams['font.family'] = 'NanumGothic'
+    matplotlib.rcParams["axes.unicode_minus"] = False
+    matplotlib.rcParams.update({"font.size": font_size})
+    matplotlib.rcParams["figure.facecolor"] = "white"
+
+    # 경로
+    variable = "PAR"
+    data_dir = "/home/parksh/share/chl/data/MODIS/par"
+    figure_save_path = f"../figure/org_data/MODIS/{variable}"
+
+    # 1. 파일 구조 확인
+    # mohid PAR(광합성 유효복사)
+    def read_par(cnt_dt, check_vars=False):
+        data_dir = "/home/parksh/share/chl/data/MODIS/par"
+        year = cnt_dt.year
+        month = cnt_dt.month
+        data_fn = f'AQUA_MODIS.{cnt_dt.strftime("%Y%m%d")}.L3m.DAY.PAR.par.4km.nc'
+        print(data_fn)
+
+        fn_path = f"{data_dir}/{year}/{data_fn}"
+        enc = NetCDFFile(fn_path, encoding="CP949")
+
+        # 변수 목록 확인
+        if check_vars:
+            for ei in enc.variables:
+                print(enc.variables[ei])
+
+        # 변수 읽기
+        par = enc.variables["par"][:]
+        lon = enc.variables["lon"][:].data
+        lat = enc.variables["lat"][:].data
+        enc.close()
+
+        # 마스크된 부분 날리기
+        par = np.where(par.mask, np.nan, par)
+        par = np.where(par == -32767, np.nan, par)
+        return lat, lon, par
+
+    cnt_dt = datetime(2021, 4, 5)
+    lat, lon, par = read_par(cnt_dt, check_vars=True)
+    print(par.shape)
+
+    # 2. 공간해상도
+    # 위경도 거리구하는 함수
+    def haversine(lat1, lon1, lat2, lon2):
+        R = 6371
+        lat1, lon1, lat2, lon2 = map(np.deg2rad, [lat1, lon1, lat2, lon2])
+        dlat = lat2 - lat1
+        dlon = lon2 - lon1
+        a = np.sin(dlat / 2) ** 2 + np.cos(lat1) * np.cos(lat2) * np.sin(dlon / 2) ** 2
+        c = 2 * np.arcsin(np.sqrt(a))
+        total_km = R * c
+        return total_km
+
+    print("위도:", lat[1] - lat[0])
+    print("경도:", lon[1] - lon[0])
+    print(haversine(lat[0], lon[0], lat[1], lon[0]), "km")
+
+    # orginal data 그리기
+    # 1) 전체 영역
+    def draw_entire_area(cnt_dt, lat, lon, var):
+        urcrnrlat, llcrnrlat, llcrnrlon, urcrnrlon = (
+            lat.max(),
+            lat.min(),
+            lon.min(),
+            lon.max(),
+        )
+
+        plt.figure(figsize=(20, 15))
+        figure_fn = f'{variable}_{cnt_dt.strftime("%Y%m%d")}'
+        m = Basemap()
+        # m = Basemap(projection='merc',lat_0=(urcrnrlat+llcrnrlat)/2, lon_0=(llcrnrlon+urcrnrlon)/2, resolution = 'h',
+        #                 urcrnrlat=urcrnrlat, llcrnrlat=llcrnrlat, llcrnrlon=llcrnrlon, urcrnrlon=urcrnrlon)
+        m.drawcoastlines()
+        m.drawcountries()
+        m.fillcontinents(color="lightgray")
+        m.drawmapboundary()
+
+        # 위경도 표시
+        parallels = np.arange(-80.0, 80.0, 20)
+        m.drawparallels(parallels, labels=[1, 0, 0, 0], linewidth=0.1)
+        meridians = np.arange(-180.0, 180.0, 40)
+        m.drawmeridians(meridians, labels=[True, False, False, True], linewidth=0.1)
+
+        lons, lats = np.meshgrid(lon, lat)
+        x, y = m(lons, lats)
+        pcm = m.pcolormesh(x, y, var, vmax=70, cmap="jet")
+
+        ax = plt.gca()
+        divider = make_axes_locatable(ax)
+        cax = divider.append_axes("right", size="5%", pad=0.05)
+        plt.colorbar(pcm, cax=cax, label="PAR $(E/m^2/day)$")
+        plt.tight_layout()
+        plt.savefig(f"{figure_save_path}/entire_area/{figure_fn}", bbox_inches="tight")
+
+    # 2) target 영역
+    dt_range = create_dt_range(2021)
+    for cnt_dt in dt_range:
+        figure_fn = f'{variable}_{cnt_dt.strftime("%Y%m%d")}.png'
+        if figure_fn in listdir(f"{figure_save_path}/target_area/"):
+            continue
+
+        # nc파일 읽기
+        lat, lon, par = read_par(cnt_dt)
+
+        # 전체 영역 데이터 그리기
+        if cnt_dt.day == 1:
+            draw_entire_area(cnt_dt, lat, lon, par)
+
+        # target area에 해당하는 그리드 인덱스 찾기
+        def find_target_grid(lat, lon, var):
+            tgt_lats = np.where((lat >= 33.945034 - 1) & (lat <= 35.10608 + 1))[0]
+            tgt_lons = np.where((lon >= 126.83982 - 1) & (lon <= 128.82256 + 1))[0]
+            lat = lat[tgt_lats[0] : tgt_lats[-1]]
+            lon = lon[tgt_lons[0] : tgt_lons[-1]]
+            var = var[tgt_lats[0] : tgt_lats[-1], tgt_lons[0] : tgt_lons[-1]]
+            idxs = [tgt_lats[0], tgt_lats[-1], tgt_lons[0], tgt_lons[-1]]
+            return idxs, lat, lon, var
+
+        idxs, lat, lon, par = find_target_grid(lat, lon, par)
+        print(par.shape)
+
+        fig = plt.figure(figsize=(15, 15), facecolor="white")
+        title = f'MODIS {variable} ({cnt_dt.strftime("%Y%m%d")})'
+        plt.title(title)
+        m = basemap_namhae()
+        lons, lats = np.meshgrid(lon, lat)
+        x, y = m(lons, lats)
+        pcm = m.pcolormesh(x, y, par, vmin=0, vmax=70, cmap="jet")
+
+        ax = plt.gca()
+        divider = make_axes_locatable(ax)
+        cax = divider.append_axes("right", size="5%", pad=0.05)
+        plt.colorbar(pcm, cax=cax, label="PAR $(E/m^2/day)$")
+        plt.tight_layout()
+        plt.savefig(f"{figure_save_path}/target_area/{figure_fn}", bbox_inches="tight")
