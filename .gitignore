@@ -19,10 +19,14 @@ data/**/*gz
 data/**/*nc
 data/**/*.dat
 data/**/*.npy
+data/**/*.png
 data/cctv
+
+*.zip
 *.gz
 *.h5
 *.mat
+
 # gitignore에서 예외처리하는 방법은 생각보다 복잡함.
 # https://nochoco-lee.tistory.com/48
 # outputs

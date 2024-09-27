@@ -1,6 +1,7 @@
 import gc
 import os
 import time
+import joblib
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -105,7 +106,7 @@ def interpolate_time(target_chla_crop, chla_items: list):
     if np.all(np.isnan(combined_chla)):
         target_chla_crop[nan_mask] = np.nan
     else:
-        # Check the number of available non-NaN values for each pixel
+        # Check the % of available non-NaN values for each pixel
         valid_counts = np.count_nonzero(~np.isnan(combined_chla), axis=0)
 
         if np.any(valid_counts == 0):
@@ -372,113 +373,142 @@ if __name__ == "__main__":
 
     base_dir = "E:/chlp"
     date_range = pd.date_range(start="20190101", end="20231231")
-    date_str = date_range.strftime("%Y%m%d").tolist()
+    dates_str = date_range.strftime("%Y%m%d").tolist()
     kernel = np.ones((5, 5)) / 25  # 5x5 box filter
     lat_range = (33.8, 34.8)
     lon_range = (125.5, 127.5)
 
-    for dates in date_str:
+    if not os.path.exists("./data/dict_chla_merged.pkl"):
+        # 모든 데이터 매번 읽을수는 없으므로, 읽괄 읽고 ROI선택하고 QC해서 저장해놓기
+        dict_chla_merged = {k: None for k in dates_str}
+        for date in dates_str:
+            print(f"\n\n Processing {date}...")
 
-        print(f"\n\n Processing {dates}...")
+            flag = ""
+            start_time = time.time()
+            target_file = (
+                rf"{base_dir}\{date[:4]}\{date[4:6]}\UST21_L3_Merged-Chla-1D_{date}.nc"
+            )
 
-        flag = ""
-        start_time = time.time()
-        target_file = (
-            rf"{base_dir}\{dates[:4]}\{dates[4:6]}\UST21_L3_Merged-Chla-1D_{dates}.nc"
-        )
+            if not os.path.exists(target_file):
+                print(f"File {target_file} not found. Skipping to the next date.")
+                continue
 
-        if not os.path.exists(target_file):
-            print(f"File {target_file} not found. Skipping to the next date.")
-            continue
+            # Crop data before temporal interpolation
+            lat, lon, chla = load_data(target_file)
+            lat, lon, chla, err_timeItp = crop_by_masking_remove_outliers(
+                lat, lon, chla, lat_range, lon_range
+            )
+            if err_timeItp is not None:
+                print(f"Skipping {date} by {err_timeItp} bug.")
+                continue
 
-        # Crop data before temporal interpolation
-        lat, lon, chla = load_data(target_file)
-        lat, lon, chla, err_timeItp = crop_by_masking_remove_outliers(
-            lat, lon, chla, lat_range, lon_range
-        )
-        if err_timeItp is not None:
-            print(f"Skipping {dates} by {err_timeItp} bug.")
-            continue
+            if date == dates_str[0]:
+                lat_criteria = lat
+                lon_criteria = lon
+            else:
+                assert np.array_equal(lat, lat_criteria), "lat mismatch!!"
+                assert np.array_equal(lon, lon_criteria), "lng mismatch!!"
 
-        target_date = get_date_from_filename(target_file)
+            dict_chla_merged[date] = chla
+            # dict_lat_merged[dates] = lat
+            # dict_lon_merged[dates] = lon
 
-        title = f'Original Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
-        fname = f"./outputs/{dates}_chl_original.png"
-        draw_img(lat, lon, chla, title, fname)  # crop, outlier 제거한 이미지 저장
+        joblib.dump(dict_chla_merged, "./data/dict_chla_merged.pkl")
+        joblib.dump(lat_criteria, "./data/lat_criteria.pkl")
+        joblib.dump(lon_criteria, "./data/lon_criteria.pkl")
 
-        # 시간 보간
-        # TODO: 시간보간은 못해도 쓸 수 있을수도 있음.
+    # # crop, outlier 제거한 이미지 저장
+    # chla_whole = joblib.load("./data/dict_chla_merged.pkl")
+    # lat_criteria = joblib.load("./data/lat_criteria.pkl").data[:]
+    # lon_criteria = joblib.load("./data/lon_criteria.pkl").data[:]
+    # for idx, date in enumerate(dates_str):
+    #     target_date = pd.to_datetime(date)
+    #     title = f'Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
+    #     fname = f"./outputs/{date}_chl_original.png"
+    #     chla = (
+    #         chla_whole[date]
+    #         if chla_whole[date] is not None
+    #         else np.full_like(lat_criteria, np.nan)
+    #     )
+    #     draw_img(lat_criteria, lon_criteria, chla, title, fname)
 
-        
-        시간경과에 따른 변화가 크진않은거같아서 오랜기간에 대해서
-        pixelwise로 linear보간해도 크게 이상할거같지는 않느데?
-        구름에 의한 결측이 너무너무 많은듯함.
+    # 시간보간 =================================================================
+    # FIXME: 희준씨가 제안한 선형보간 함수 (해무사업에서 내가 쓴적있다네?)로 interpolation해보기
+    # 혹은 pandas interpolate함수 까보고 구현이 내가원한대로 된거면 냅두고.
+    
+    # FIXME: 전후5일 : 10일까지 linear 보간을 허용해보자.
+    chla_whole = joblib.load("./data/dict_chla_merged.pkl")
+    lat_criteria = joblib.load("./data/lat_criteria.pkl").data[:]
+    lon_criteria = joblib.load("./data/lon_criteria.pkl").data[:]
+    assert len(chla_whole) == len(dates_str), "불러온 데이터의 개수가 맞지 않음"
 
+    # Create a 3D array to store chlorophyll-a data
+    chla_3d = np.full((len(dates_str), *lat_criteria.shape), np.nan)
 
-        prev2_file = get_fname_another_day(target_date, -2, base_dir)
-        prev1_file = get_fname_another_day(target_date, -1, base_dir)
-        next1_file = get_fname_another_day(target_date, 1, base_dir)
-        next2_file = get_fname_another_day(target_date, 2, base_dir)
+    # Populate the 3D array with available data
+    for idx, date in enumerate(dates_str):
+        if chla_whole[date] is not None:
+            chla_3d[idx] = chla_whole[date]
 
-        if (os.path.exists(prev2_file) or os.path.exists(prev1_file)) and (
-            os.path.exists(next1_file) or os.path.exists(next2_file)
-        ):
-            chla_items = []
-            noBugs = True
-            for file in [prev2_file, prev1_file, target_file, next1_file, next2_file]:
-                if not os.path.exists(file):
-                    chla_items.append(None)
-                    continue
+    # Create a DataFrame to store the chlorophyll-a data
+    columns = [
+        f"lat{i}_lon{j}"
+        for i in range(lat_criteria.shape[0])
+        for j in range(lat_criteria.shape[1])
+    ]
+    df_chla = pd.DataFrame(
+        chla_3d.reshape(len(dates_str), -1),
+        index=pd.to_datetime(dates_str),
+        columns=columns,
+    )
 
-                lat_, lng_, chla_ = load_data(file)
+    num_nonan_bf = df_chla.count().sum()
+    print(
+        f"% of existing values before Time-Intp.: {100 * num_nonan_bf / df_chla.size}"
+    )
 
-                lat_, lng_, chla_, err_timeItp = crop_by_masking_remove_outliers(
-                    lat_, lng_, chla_, lat_range, lon_range
-                )
+    # Perform temporal interpolation, 5년치 보간하는데 1년정도 걸림
+    df_chla.interpolate(method="time", limit=5, limit_direction="both", inplace=True)
 
-                assert np.array_equal(lat, lat_), "lat mismatch!!"
-                assert np.array_equal(lon, lng_), "lng mismatch!!"
-                if err_timeItp is not None:
-                    print(f"During time imterp., bug: {err_timeItp} @ {next2_file}.")
-                    noBugs = False
-                    break
+    num_nonan_aft = df_chla.count().sum()
+    print(
+        f"% of existing values after Time-Intp.: {100 * num_nonan_aft / df_chla.size}"
+    )
 
-                chla_items.append(chla_)
+    chla_3d_Tintp = df_chla.to_numpy().reshape(len(dates_str), *lat_criteria.shape)
 
-            if noBugs:
-                chla_before_TimeIntp = chla.copy()
-                chla = interpolate_time(chla, chla_items)
+    # # crop, outlier 제거, 시간보간한 이미지 저장
+    # for idx, date in enumerate(dates_str):
+    #     target_date = pd.to_datetime(date)
+    #     title = f'Time-Interpolated Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
+    #     fname = f"./outputs/{date}_chl_TimeItp.png"
+    #     chla = chla_3d_Tintp[idx]
+    #     draw_img(lat_criteria, lon_criteria, chla, title, fname)
 
-                flag += "Time"
-                title = f"{flag} interpolated Chlorophyll-a Concentration for {target_date.strftime('%Y-%m-%d')}"
-                fname = f"./outputs/{dates}_chl_Itp{flag}.png"
-                draw_img(
-                    lat, lon, chla, target_date, fname
-                )  # crop, outlier 제거한 이미지 저장
+    # ==========================================================================
+    # 공간 보간. 공간보간은 못할정도면 버리는게 맞는듯 ==========================
+    chla_SpaceIntp, flag, err_spaceItp = interpolate_space(
+        lat, lon, chla, flag, method="linear"
+    )
 
-        # 공간 보간. 공간보간은 못할정도면 버리는게 맞는듯
-        chla_before_SpaceIntp = chla.copy()
-        chla_SpaceIntp, flag, err_spaceItp = interpolate_space(lat, lon, chla, flag, method="linear")
+    # 육지 부분 nan 마스킹
+    chla_SpaceIntp = maskoceans(lon, lat, chla_SpaceIntp, inlands=True).data
 
-        if err_spaceItp is not None:
-            print(f"Skipping {dates} by {err_spaceItp} bug.")
-            continue
+    # save outputs
+    output_fname = f"./outputs/{dates}_processed_chl.nc"
+    save_crop_data_to_netcdf(target_file, output_fname, lat, lon, chla_SpaceIntp)
 
-        # 육지 부분 nan 마스킹
-        chla_SpaceIntp = maskoceans(lon, lat, chla_SpaceIntp, inlands=True).data
+    # crop, outlier 제거, 시간보간, 공간보간한 이미지 저장
+    for idx, date in enumerate(dates_str):
+        target_date = pd.to_datetime(date)
+        title = f'SpatioTime-Interpolated Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
+        fname = f"./outputs/{date}_chl_SpaceTimeItp.png"
+        chla = chla_3d_Tintp[idx]
+        draw_img(lat_criteria, lon_criteria, chla, title, fname)
 
-        # save outputs
-        output_fname = f"./outputs/{dates}_processed_chl.nc"
-        save_crop_data_to_netcdf(target_file, output_fname, lat, lon, chla_SpaceIntp)
-
-        # Time or TimeSpace
-        title = f"{flag}Interpolated Chlorophyll-a Concentration for {target_date.strftime('%Y-%m-%d')}"
-        fname = f"./outputs/{dates}_chl_Itp{flag}.png"
-        draw_img(lat, lon, chla_SpaceIntp, title, fname)
-
-        # 클로로필 전용 격자 추출
-        # TODO:FIXME: 나만의 grid를 만들고 저장해서 가장 가까운 지점 뽑아내도록하기
-        # TODO:FIXME: 격자 만들어서 익덱스 뽑고
-        # 전체 nan은 아닌지, shape? 이 이상하진 않은지 등등 무결성 체크
-
-        print("Processing finished well!")
+    # 클로로필 전용 격자 추출
+    # TODO:FIXME: 나만의 grid를 만들고 저장해서 가장 가까운 지점 뽑아내도록하기
+    # TODO:FIXME: 격자 만들어서 익덱스 뽑고
+    # 전체 nan은 아닌지, shape? 이 이상하진 않은지 등등 무결성 체크
+    # print("Processing finished well!")
