@@ -28,8 +28,18 @@ from interpolate_chl_utils import (
 
 
 if __name__ == "__main__":
+    """
     # TODO:FIXME:
-    # Set the base directory and date range
+    1. crop area최적화 : ROI를 포함하는 crop mask 뽑아서 그냥 2d아닌 1d로 전처리 진행하자
+
+    2. ROI랑 sample이랑 그림 그려보면 영역 다른거 왜 그런건지 원인 찾기.
+        서로 포함하지 않는 영역이 있으니깐 좀 이상함. shift + rescale된거같은 느낌
+    
+    3. 가시화해서 잘 됬는지 확인
+
+    4. 공간보간 구현 및 가시화
+    """
+
     os.makedirs("./outputs", exist_ok=True)
 
     base_dir = "E:/chlp"
@@ -38,7 +48,6 @@ if __name__ == "__main__":
     kernel = np.ones((5, 5)) / 25  # 5x5 box filter
     lat_range = (33.8, 34.8)
     lon_range = (125.5, 127.5)
-
     if not os.path.exists("./data/dict_chla_merged.pkl"):
         # 모든 데이터 매번 읽을수는 없으므로, 읽괄 읽고 ROI선택하고 QC해서 저장해놓기
         dict_chla_merged = {k: None for k in dates_str}
@@ -57,11 +66,11 @@ if __name__ == "__main__":
 
             # Crop data before temporal interpolation
             lat, lon, chla = load_data(target_file)
-            lat, lon, chla, err_timeItp = crop_by_masking_remove_outliers(
+            lat, lon, chla, msg = crop_by_masking_remove_outliers(
                 lat, lon, chla, lat_range, lon_range
             )
-            if err_timeItp is not None:
-                print(f"Skipping {date} by {err_timeItp} bug.")
+            if msg is not None:
+                print(f"Skipping {date} by {msg}.")
                 continue
 
             if date == dates_str[0]:
@@ -70,6 +79,10 @@ if __name__ == "__main__":
             else:
                 assert np.array_equal(lat, lat_criteria), "lat mismatch!!"
                 assert np.array_equal(lon, lon_criteria), "lng mismatch!!"
+            FIXME: 밑에서 그림 그릴때 lat, lon에 nna이 없어야함. 원본 그냥 그리지 말까?
+            nan 없는거 저장하려면 위에 코드 살짝 고쳐야함.
+
+            시계열 보간하는 부분은 이제 nan 없는 mask로 뽑은 영역들로만 진행하면 될듯?
 
             dict_chla_merged[date] = chla
             # dict_lat_merged[dates] = lat
@@ -96,6 +109,8 @@ if __name__ == "__main__":
 
     # 시간보간 =================================================================
 
+    # FIXME: 실제 ROI 영역의 mask에 해당하는 것들로 연산되도록 바꾸기
+    # 실제 mask들은 모든 sample에서 동인한 인덱스를 가지므로 df로 만들어도 될듯.
     # TODO: 전후5일 : 10일까지 linear 보간을 허용해보자.
     lat_criteria = joblib.load("./data/lat_criteria.pkl").data[:]
     lon_criteria = joblib.load("./data/lon_criteria.pkl").data[:]
@@ -178,20 +193,92 @@ if __name__ == "__main__":
     else:
         chla_3d_Tintp = joblib.load("./data/chla_Tintp.pkl")
 
-    # FIXME: save time-interpolated data with joblib
-    # crop, outlier 제거, 시간보간한 이미지 저장
+    # # crop, outlier 제거, 시간보간한 이미지 저장
+    # for idx, date in enumerate(dates_str):
+    #     target_date = pd.to_datetime(date)
+    #     title = f'Time-Interpolated Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
+    #     fname = f"./outputs/{date}_chl_TimeItp.png"
+    #     chla = chla_3d_Tintp[idx]
+    #     draw_img(lat_criteria, lon_criteria, chla, title, fname)
+
+    # FIXME: lat, lon중에서 임시로 crop한거말고 실제로 roi 내부 mask로 연산하도록 바꾸기
+    # 클로로필 전용 격자 생성  ==================================================
+    if not os.path.exists("./data/my_grid.npy"):
+        # Create a grid spanning the lat_range and lon_range with the same interval
+        interval = 0.01  # Define the interval for latitude
+        lat_grid = np.arange(lat_range[0], lat_range[1] + interval, interval)
+        lon_grid = np.arange(lon_range[0], lon_range[1] + interval, interval)
+        lat_mesh, lon_mesh = np.meshgrid(lat_grid, lon_grid)
+        lat_mesh = lat_mesh.T[::-1, :]
+        lon_mesh = lon_mesh.T
+        np.save("./data/chla_grid.npy", (lat_mesh, lon_mesh))
+
+        # allocate to the nearest grid
+        # 이 allocation 정보도 저장할 필요가 있나... ? 다른 자료들은
+        # 각각의 위경도를 가지고 있고, 그에따른 각각의 matching index를 가질테니
+        # 필요없을거같은데 ..
+        lat_alloc_idx = np.argmin(
+            np.abs(lat_criteria.reshape(-1, 1) - lat_mesh[:, 0]), axis=1
+        )
+        lon_alloc_idx = np.argmin(
+            np.abs(lon_criteria.reshape(-1, 1) - lon_mesh[0, :]), axis=1
+        )
+
+        # if multiple points are allocated to the same grid, take the average
+        chla_3d_grid = np.full(
+            (len(dates_str), lat_mesh.shape[0], lon_mesh.shape[1]), np.nan
+        )
+        for idx_lat in range(lat_mesh.shape[0]):
+            for idx_lon in range(lon_mesh.shape[1]):
+                lat_mask = lat_alloc_idx == idx_lat
+                lon_mask = lon_alloc_idx == idx_lon
+
+                mask = lat_mask.reshape(lat_criteria.shape) & lon_mask.reshape(
+                    lon_criteria.shape
+                )
+                num_selected = mask.sum()
+                if num_selected > 0:  # 자료가 하나라도 있으면 기록
+                    # RuntimeWarning: Mean of empty slice 뜨지만 nanmean이 꼭 필요함
+                    chla_3d_grid[:, idx_lat, idx_lon] = np.nanmean(
+                        chla_3d_Tintp[:, mask], axis=1
+                    )
+
+        # grid가 전체 nan은 아닌지 등등 오류 체크
+        assert not np.all(np.isnan(chla_3d_grid)), "전체 nan으로 채워졌음"
+
+        print(np.isnan(chla_3d_grid).sum() / chla_3d_grid.size * 100)
+        print(np.isnan(chla_3d_Tintp).sum() / chla_3d_Tintp.size * 100)
+
+        joblib.dump(chla_3d_grid, "./data/chla_grid.pkl")
+    else:
+        chla_3d_grid = joblib.load("./data/chla_grid.pkl")
+
+    # TODO: 왜 draw_img에서 영역이 바뀌었을까?
+    lat_criteria
+    lon_criteria  # 이건 실제 데이터가 있는 영역인건가?
+    lat_mesh  # 이건 임의로 잡은 영역인거고
+    lon_mesh
+
+    # after grid matching, draw the image
+    lat_grid_dup = np.tile(lat_grid, (chla.shape[1], 1)).T[::-1, :]
+    lon_grid_dup = np.tile(lon_grid, (chla.shape[0], 1))
     for idx, date in enumerate(dates_str):
         target_date = pd.to_datetime(date)
-        title = f'Time-Interpolated Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
-        fname = f"./outputs/{date}_chl_TimeItp.png"
-        chla = chla_3d_Tintp[idx]
-        draw_img(lat_criteria, lon_criteria, chla, title, fname)
+        title = f'Grid-matched Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
+        fname = f"./outputs/{date}_chl_TimeItpGridMatch.png"
+        draw_img(lat_grid_dup, lon_grid_dup, chla_3d_grid[idx, :], title, fname)
 
-    # ==========================================================================
-    # 공간 보간. 공간보간은 못할정도면 버리는게 맞는듯 ==========================
-    chla_SpaceIntp, flag, err_spaceItp = interpolate_space(
-        lat, lon, chla, flag, method="linear"
-    )
+
+    # TODO:FIXME:
+    # 공간 보간 =================================================================
+    chla_SpaceIntp_whole = []
+    chla_SpaceIntp_flags = []
+    for idx, date in enumerate(dates_str):
+        chla_SpaceIntp, flags = interpolate_space(
+            lat_criteria, lon_criteria, chla_3d_grid[idx], method="linear"
+        )
+        chla_SpaceIntp_whole.append(chla_SpaceIntp)
+        chla_SpaceIntp_flags.append(flags)
 
     # 육지 부분 nan 마스킹
     chla_SpaceIntp = maskoceans(lon, lat, chla_SpaceIntp, inlands=True).data
@@ -208,8 +295,4 @@ if __name__ == "__main__":
         chla = chla_3d_Tintp[idx]
         draw_img(lat_criteria, lon_criteria, chla, title, fname)
 
-    # 클로로필 전용 격자 추출
-    # TODO:FIXME: 나만의 grid를 만들고 저장해서 가장 가까운 지점 뽑아내도록하기
-    # TODO:FIXME: 격자 만들어서 익덱스 뽑고
-    # 전체 nan은 아닌지, shape? 이 이상하진 않은지 등등 무결성 체크
-    # print("Processing finished well!")
+    print("Processing finished well!")

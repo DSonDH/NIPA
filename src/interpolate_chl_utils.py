@@ -3,6 +3,7 @@ import os
 import time
 import joblib
 import numpy as np
+import numpy.ma as ma
 import pandas as pd
 import matplotlib.pyplot as plt
 
@@ -51,36 +52,180 @@ def find_adjacent_dates(file_list, target_date):
     return prev_date, next_date
 
 
-def crop_by_masking_remove_outliers(lat, lon, chla, lat_range, lon_range):
+def draw_img(lat, lon, chla, title: str = "", fname: str = "img.png") -> None:  
+    """png 이미지 저장"""
+    plt.ioff()
+    plt.figure(figsize=(10, 8))
+    plt.title(title)
+    map = Basemap(
+        projection="merc",
+        llcrnrlat=np.nanmin(lat),
+        urcrnrlat=np.nanmax(lat),
+        llcrnrlon=np.nanmin(lon),
+        urcrnrlon=np.nanmax(lon),
+        resolution="h",
+    )
+    map.drawcoastlines()
+    map.drawcountries()
+    map.fillcontinents(color="lightgray")
+
+    # 위경도 표시
+    parallels = np.arange(-80.0, 80.0, 5)
+    map.drawparallels(parallels, labels=[1, 0, 0, 0], linewidth=0.1)
+    meridians = np.arange(-180.0, 180.0, 5)
+    map.drawmeridians(meridians, labels=[True, False, False, True], linewidth=0.1)
+
+    x, y = map(lon, lat)
+
+    norm = LogNorm(vmin=0.01, vmax=20)
+    # norm = basemap_cmap_norm(vmax=20)
+    pcm = map.pcolormesh(x, y, chla, cmap="jet", norm=norm)
+    basemap_colorbar(pcm, applyNorm=True, label="Chl-a $(mg/m^3)$")
+
+    plt.tight_layout()
+    plt.savefig(fname)
+    plt.close()
+    del map
+
+
+def speckle_removal(chla):
+    """
+    스펙클 필터링 함수
+    아래의 논문을 참조하여 스펙클 제거 함수 생성
+    https://www.tandfonline.com/doi/full/10.1080/01431161.2018.1552818
+    함수식: (std9/mean9)-(std8-mean8) > 0.1 => speckle이므로 제거
+    """
+    import warnings
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", category=RuntimeWarning)
+
+        org_image = chla
+
+        # 앞뒤 패딩추가
+        chla = np.pad(chla, (1, 1), "constant", constant_values=-9999)
+        chla = np.where(chla == -9999, np.nan, chla)
+
+        # window 벡터 생성
+        window = np.lib.stride_tricks.sliding_window_view(chla, (3, 3))
+
+        assert np.isnan(window).sum() != window.size, "window에 nan밖에 없음"
+
+        # mean9,std9,mean8,std8 생성
+        mean9 = np.nanmean(window, axis=(2, 3))
+        std9 = np.nanstd(window, axis=(2, 3))
+
+        mean8 = (np.nansum(window, axis=(2, 3)) - org_image) / (
+            np.sum(~np.isnan(window), axis=(2, 3)) - 1
+        )
+        dummy = (
+            (np.nansum(window**2, axis=(2, 3)) - org_image**2)
+            / (np.sum(~np.isnan(window), axis=(2, 3)) - 1)
+        ) - mean8**2
+        dummy = np.where(dummy < 0, np.nan, dummy)
+        std8 = np.sqrt(dummy)
+
+        # std9/mean9 - std8/mean8 > 0.1
+        # 연산하다가 nan이 나오면 해당 element는 nan으로 처리
+        filtered_image = np.where(
+            (std9 / mean9) - (std8 / mean8) > 0.1, np.nan, org_image
+        )
+
+    return filtered_image
+
+
+def crop_by_masking_remove_outliers(data_lat, data_lon, chla, lat_range, lon_range):
     """Crop the data to the specified latitude and longitude range.
     그냥 단순 x, y 인덱스로 자르는게 아님.
     왜나하면 위도(lon)의 같은 행에서도 값이 달라지고
     같은 경도(lat)의 같은 열에서도 값이 조금씩 달라지므로.
     """
-    err = None
+    # Draw lat, lon with matplotlib and save to jpg file
+    # plt.ioff()
+    # plt.figure(figsize=(10, 8))
+    # x = np.arange(lat.shape[0])
+    # y = np.arange(lat.shape[1])
+    # X, Y = np.meshgrid(y, x)
+    # Resample X, Y, lat, lon to 1/100 of their original size
+    # X = X[::100, ::100]
+    # Y = Y[::100, ::100]
+    # lat_sample = lat[::100, ::100]
+    # lon_sample = lon[::100, ::100]
 
-    lat_mask = (lat[:, 0] >= lat_range[0]) & (lat[:, 0] <= lat_range[1])
-    lon_mask = (lon[0, :] >= lon_range[0]) & (lon[0, :] <= lon_range[1])
+    # plt.ioff()
+    # plt.scatter(X.flatten(), Y.flatten(), c=lat_sample.flatten(), cmap='viridis', s=1)
+    # plt.colorbar(label='Latitude')
+    # plt.savefig('lat_points.jpg')
+    # plt.close()
 
-    lat_crop = lat[lat_mask, :][:, lon_mask]
-    lon_crop = lon[lat_mask, :][:, lon_mask]
-    chla_crop = chla[lat_mask, :][:, lon_mask]
+    # plt.ioff()
+    # plt.scatter(X.flatten(), Y.flatten(), c=lon_sample.flatten(), cmap='viridis', s=1)
+    # plt.colorbar(label='Longitude')
+    # plt.savefig('lon_points.jpg')
+    # plt.close()
+
+    # crop initial area
+
+    # get tmp index boundary
+
+    # if tmp index boundary do not contain lat_range, lon_range, expand initral area
+
+    # 정말 대충 roi먼저 잘라놔야지 연산량 줄어듦
+    # sample_lat = data_lat[3800:4500]
+    # print(
+    #     sample_lat[0, :].min(),
+    #     sample_lat[0, :].max(),
+    #     sample_lat[-1, :].min(),
+    #     sample_lat[-1, :].max(),
+    # )
+    # sample_lon = data_lon[:, 3400:4400]
+    # print(
+    #     sample_lon[:, 0].min(),
+    #     sample_lon[:, 0].max(),
+    #     sample_lon[:, -1].min(),
+    #     sample_lon[:, -1].max(),
+    # )
+    dummy = [(3800, 4500), (3400, 4400)]
+    data_lat = data_lat[dummy[0][0] : dummy[0][1], dummy[1][0] : dummy[1][1]]
+    data_lon = data_lon[dummy[0][0] : dummy[0][1], dummy[1][0] : dummy[1][1]]
+    chla = chla[dummy[0][0] : dummy[0][1], dummy[1][0] : dummy[1][1]]
+
+    mask = data_lon >= lon_range[0]
+    mask &= data_lon <= lon_range[1]
+    mask &= data_lat >= lat_range[0]
+    mask &= data_lat <= lat_range[1]
+    mask_indices = np.where(mask)
+
+    if mask.sum() == 0:
+        return None, None, None, "CroppedAreaAllNaN"
+
+    lat_crop = data_lat[mask].data
+    lon_crop = data_lon[mask].data
+    chla_crop = chla[mask].data
+
+    # reshape to 2D
+    lat_crop_2d = np.full(data_lat.shape, np.nan)
+    lon_crop_2d = np.full(data_lon.shape, np.nan)
+    chla_crop_2d = np.full(chla.shape, np.nan)
+
+    lat_crop_2d[mask_indices] = lat_crop
+    lon_crop_2d[mask_indices] = lon_crop
+    chla_crop_2d[mask_indices] = chla_crop
 
     # remove outliers
-    chla_crop[chla_crop > 20] = np.nan
+    chla_crop_2d[chla_crop_2d > 20] = np.nan
 
-    if np.isnan(chla_crop).sum() == chla_crop.size:
+    if np.isnan(chla_crop_2d).sum() == chla_crop_2d.size:
         # 모두 nan이 되었으므로 의미없는 샘플임.
-        err = "CroppedAreaAllNaN"
-        return lat_crop, lon_crop, chla_crop, err
+        return None, None, None, "CroppedAreaAllNaN"
 
     # remove speckle noise
-    chla_no_speckle = speckle_removal(chla_crop)
+    chla_no_speckle = speckle_removal(chla_crop_2d)
 
     # 박스필터
     chla_boxFilterd = generic_filter(chla_no_speckle, nanmean_filter, size=5)
 
-    return lat_crop, lon_crop, chla_boxFilterd, err
+    return lat_crop_2d, lon_crop_2d, chla_boxFilterd, None
 
 
 def interpolate_time(target_chla_crop, chla_items: list):
@@ -126,74 +271,72 @@ def interpolate_time(target_chla_crop, chla_items: list):
     return target_chla_crop
 
 
-def interpolate_space(lat, lon, chla, flag: str, method: str = "linear"):
-    """Perform spatial interpolation on the given CHLA data."""
+def interpolate_space(lat, lon, chla, method: str = "linear"):
+    """
+    Perform spatial interpolation on the given CHLA data.
+    lat: 1d ndarray (grid에 맞춰진 latitudes)
+    lon: 1d ndarray (grid에 맞춰진 longitudes)
+    chla: 2d ndarray (lat x lon)
+    """
+    assert lat.ndim == 1, "lat should be 1D array!"
+    assert lon.ndim == 1, "lon should be 1D array!"
+    assert chla.shape == (lat.size(), lon.size()), "Shape mismatch!"
+
     valid_mask = ~np.isnan(chla)
-    valid_points = np.count_nonzero(valid_mask)
-    total_points = chla.size
 
-    if valid_points * 10 < total_points * 4:
-        print("Data points are less than 40% !!!")
-        return chla, flag, "FewDataPoints"
+    # valid_lat = lat[valid_mask]
+    # valid_lon = lon[valid_mask]
+    # valid_chla = chla[valid_mask]
+    # interpolated_chla = griddata(
+    #     points=(valid_lat, valid_lon), values=valid_chla, xi=(lat, lon), method=method
+    # )
 
-    # Extract valid coordinates and values
-    valid_lat = lat[valid_mask]
-    valid_lon = lon[valid_mask]
-    valid_chla = chla[valid_mask]
+    # Define the local area radius (in degrees)
+    local_radius = 2
 
-    # Perform interpolation using griddata
-    # FIXME: 보간을 조금더 보수적으로 ? local 영역끼리만 하도록하기
-    interpolated_chla = griddata(
-        points=(valid_lat, valid_lon), values=valid_chla, xi=(lat, lon), method=method
-    )
+    # Create a meshgrid of lat/lon
+    lat_grid, lon_grid = np.meshgrid(lat, lon, indexing="ij")
 
-    """ FIXME: 보간을 조금더 보수적으로 ? local 영역끼리만 하도록하기
-        # Define the local area radius (in degrees)
-        local_radius = 0.5
+    # Initialize the interpolated CHLA array
+    interpolated_chla = np.full(chla.shape, np.nan)
 
-        # Create a meshgrid of lat/lon
-        lat_grid, lon_grid = np.meshgrid(lat, lon, indexing='ij')
+    # Perform local interpolation for each NaN point
+    for i in range(lat.shape[0]):
+        for j in range(lon.shape[1]):
+            if np.isnan(chla[i, j]):
 
-        # Initialize the interpolated CHLA array
-        interpolated_chla = np.full(chla.shape, np.nan)
+                # Create a mask for the local area
+                local_mask = (
+                    (lat_grid >= lat[i, j] - local_radius)
+                    & (lat_grid <= lat[i, j] + local_radius)
+                    & (lon_grid >= lon[i, j] - local_radius)
+                    & (lon_grid <= lon[i, j] + local_radius)
+                    & valid_mask
+                )
 
-        # Perform local interpolation for each NaN point
-        for i in range(lat.shape[0]):
-            for j in range(lon.shape[1]):
-                if np.isnan(chla[i, j]):
-                    # Define the local area bounds
-                    lat_min = lat[i, j] - local_radius
-                    lat_max = lat[i, j] + local_radius
-                    lon_min = lon[i, j] - local_radius
-                    lon_max = lon[i, j] + local_radius
+                # Extract local valid points
+                local_lat = lat_grid[local_mask]
+                local_lon = lon_grid[local_mask]
+                local_chla = chla[local_mask]
 
-                    # Create a mask for the local area
-                    local_mask = (
-                        (lat_grid >= lat_min) & (lat_grid <= lat_max) &
-                        (lon_grid >= lon_min) & (lon_grid <= lon_max) &
-                        valid_mask
+                if local_lat.size > 0:
+                    # Perform interpolation using griddata for the local area
+                    interpolated_chla[i, j] = griddata(
+                        points=(local_lat, local_lon),
+                        values=local_chla,
+                        xi=(lat[i, j], lon[i, j]),
+                        method=method,
                     )
 
-                    # Extract local valid points
-                    local_lat = lat_grid[local_mask]
-                    local_lon = lon_grid[local_mask]
-                    local_chla = chla[local_mask]
+    # Replace the original NaN values with the interpolated values
+    chla[np.isnan(chla)] = interpolated_chla[np.isnan(chla)]
 
-                    if local_lat.size > 0:
-                        # Perform interpolation using griddata for the local area
-                        interpolated_chla[i, j] = griddata(
-                            points=(local_lat, local_lon),
-                            values=local_chla,
-                            xi=(lat[i, j], lon[i, j]),
-                            method=method
-                        )
-
-        # Replace the original NaN values with the interpolated values
-        chla[np.isnan(chla)] = interpolated_chla[np.isnan(chla)]
-    """
-
-    flag += "Space"
-    return interpolated_chla, flag, None
+    # FIXME: 보간 후에도 NaN이 많으면 이미지는 그대로 두고, 시간에 따른 flag에만 따로표기?
+    flag = None
+    if np.count_nonzero(~np.isnan(chla)) * 10 < chla.size * 4:
+        print("Data points are less than 40% !!!")
+        flag = "DataPointsLessThan40"
+    return interpolated_chla, flag
 
 
 def save_crop_data_to_netcdf(target_file, output_file, lat_crop, lon_crop, chla_crop):
@@ -251,92 +394,6 @@ def nanmean_filter(values):
         return np.mean(valid_values)
     else:
         return np.nan  # 모든 값이 NaN일 경우 NaN 반환
-
-
-def draw_img(lat, lon, chla, title: str = "", fname: str = "img.png") -> None:
-    """png 이미지 저장"""
-    plt.ioff()
-    plt.figure(figsize=(10, 8))
-    plt.title(title)
-    map = Basemap(
-        projection="merc",
-        llcrnrlat=np.min(lat),
-        urcrnrlat=np.max(lat),
-        llcrnrlon=np.min(lon),
-        urcrnrlon=np.max(lon),
-        resolution="h",
-    )
-    map.drawcoastlines()
-    map.drawcountries()
-    map.fillcontinents(color="lightgray")
-
-    # 위경도 표시
-    parallels = np.arange(-80.0, 80.0, 5)
-    map.drawparallels(parallels, labels=[1, 0, 0, 0], linewidth=0.1)
-    meridians = np.arange(-180.0, 180.0, 5)
-    map.drawmeridians(meridians, labels=[True, False, False, True], linewidth=0.1)
-
-    x, y = map(lon, lat)
-
-    norm = basemap_cmap_norm(vmax=20)  # FIXME: ???
-    pcm = map.pcolormesh(x, y, chla, cmap="jet", norm=norm)
-    basemap_colorbar(pcm, applyNorm=True, label="Chl-a $(mg/m^3)$")
-
-    # pcm = map.pcolormesh(
-    #     x, y, chla, shading="auto", cmap="jet", norm=LogNorm(vmin=0.01, vmax=20)
-    # )
-    # plt.colorbar(pcm, label="Chlorophyll-a Concentration (mg/m^3)")
-
-    plt.tight_layout()
-    plt.savefig(fname)
-    plt.close()
-    del map
-
-
-def speckle_removal(chla):
-    """
-    스펙클 필터링 함수
-    아래의 논문을 참조하여 스펙클 제거 함수 생성
-    https://www.tandfonline.com/doi/full/10.1080/01431161.2018.1552818
-    함수식: (std9/mean9)-(std8-mean8) > 0.1 => speckle이므로 제거
-    """
-    import warnings
-
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", category=RuntimeWarning)
-
-        org_image = chla
-
-        # 앞뒤 패딩추가
-        chla = np.pad(chla, (1, 1), "constant", constant_values=-9999)
-        chla = np.where(chla == -9999, np.nan, chla)
-
-        # window 벡터 생성
-        window = np.lib.stride_tricks.sliding_window_view(chla, (3, 3))
-
-        assert np.isnan(window).sum() != window.size, "window에 nan밖에 없음"
-
-        # mean9,std9,mean8,std8 생성
-        mean9 = np.nanmean(window, axis=(2, 3))
-        std9 = np.nanstd(window, axis=(2, 3))
-
-        mean8 = (np.nansum(window, axis=(2, 3)) - org_image) / (
-            np.sum(~np.isnan(window), axis=(2, 3)) - 1
-        )
-        dummy = (
-            (np.nansum(window**2, axis=(2, 3)) - org_image**2)
-            / (np.sum(~np.isnan(window), axis=(2, 3)) - 1)
-        ) - mean8**2
-        dummy = np.where(dummy < 0, np.nan, dummy)
-        std8 = np.sqrt(dummy)
-
-        # std9/mean9 - std8/mean8 > 0.1
-        # 연산하다가 nan이 나오면 해당 element는 nan으로 처리
-        filtered_image = np.where(
-            (std9 / mean9) - (std8 / mean8) > 0.1, np.nan, org_image
-        )
-
-    return filtered_image
 
 
 # 가까운 격자 구하기
