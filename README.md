@@ -38,6 +38,10 @@ pip install -r requirements.txt
   - 
 
 ## TODO:
+
+  - step0_0_check_data_chl.py를 실행할때는 import에서 utils_khj.을 떼야지 돌아가고,  
+  interpolate_chl.py를 실행할때는 import에서 utils.khj.을 붙여야지 돌아감. 아직도 python프로젝트 인식 원리를 모르겠음. 정말 한심하다...
+
   - 좌표변환 (GOCI II가 정규격자로 된건지 아닌지는 희준씨가 확인해주신다고 함)
     - 좌표변환 할려면 'src\데이터 가공 src (김희준 대리 작성, 방법론 참조)\utils\data_regrid.py' 이 코드 보면됨.
     - mat파일이 필요하므로, 희준씨한테 받아야함

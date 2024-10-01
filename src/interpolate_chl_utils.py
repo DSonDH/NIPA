@@ -10,10 +10,8 @@ import matplotlib.pyplot as plt
 from netCDF4 import Dataset
 from datetime import datetime, timedelta
 from scipy.interpolate import griddata
-from mpl_toolkits.basemap import maskoceans
-
-# 결과 시각화 (원하는 경우)
-from mpl_toolkits.basemap import Basemap
+from mpl_toolkits.basemap import Basemap, maskoceans
+from mpl_toolkits.axes_grid1 import make_axes_locatable
 from matplotlib.colors import LogNorm
 from scipy.ndimage import generic_filter
 from pyproj import Proj, transform, crs
@@ -52,7 +50,7 @@ def find_adjacent_dates(file_list, target_date):
     return prev_date, next_date
 
 
-def draw_img(lat, lon, chla, title: str = "", fname: str = "img.png") -> None:  
+def draw_img(lat, lon, chla, title: str = "", fname: str = "img.png") -> None:
     """png 이미지 저장"""
     plt.ioff()
     plt.figure(figsize=(10, 8))
@@ -77,10 +75,19 @@ def draw_img(lat, lon, chla, title: str = "", fname: str = "img.png") -> None:
 
     x, y = map(lon, lat)
 
-    norm = LogNorm(vmin=0.01, vmax=20)
     # norm = basemap_cmap_norm(vmax=20)
+    # pcm = map.pcolormesh(x, y, chla, cmap="jet", norm=norm)
+    # basemap_colorbar(pcm, applyNorm=True, label="Chl-a $(mg/m^3)$")
+
+    norm = LogNorm(vmin=0.01, vmax=20)
     pcm = map.pcolormesh(x, y, chla, cmap="jet", norm=norm)
-    basemap_colorbar(pcm, applyNorm=True, label="Chl-a $(mg/m^3)$")
+    ax = plt.gca()
+    divider = make_axes_locatable(ax)
+    cax = divider.append_axes("right", size="5%", pad=0.05)
+    cb = plt.colorbar(
+        pcm, cax=cax, label="Chl-a $(mg/m^3)$", ticks=[0.01, 0.1, 1, 5], format="%.1f"
+        # FIXME: scale에 대한 이해를 바탕으로 tick간격 조정. 민기씨는 어떻게 줬었더라?
+    )
 
     plt.tight_layout()
     plt.savefig(fname)

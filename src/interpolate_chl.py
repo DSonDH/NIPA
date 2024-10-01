@@ -16,7 +16,6 @@ from mpl_toolkits.basemap import Basemap
 from matplotlib.colors import LogNorm
 from scipy.ndimage import generic_filter
 from pyproj import Proj, transform, crs
-from utils_khj.step0_0_check_data_chl import basemap_cmap_norm, basemap_colorbar
 from interpolate_chl_utils import (
     load_data,
     crop_by_masking_remove_outliers,
@@ -51,6 +50,8 @@ if __name__ == "__main__":
     if not os.path.exists("./data/dict_chla_merged.pkl"):
         # 모든 데이터 매번 읽을수는 없으므로, 읽괄 읽고 ROI선택하고 QC해서 저장해놓기
         dict_chla_merged = {k: None for k in dates_str}
+        dict_lat_merged = {k: None for k in dates_str}
+        dict_lon_merged = {k: None for k in dates_str}
         for date in dates_str:
             print(f"\n\n Processing {date}...")
 
@@ -65,37 +66,40 @@ if __name__ == "__main__":
                 continue
 
             # Crop data before temporal interpolation
-            lat, lon, chla = load_data(target_file)
-            lat, lon, chla, msg = crop_by_masking_remove_outliers(
-                lat, lon, chla, lat_range, lon_range
+            lat_tmp, lon_tmp, chla = load_data(target_file)
+            if date == dates_str[0]:
+                # FIXME hardcoding. crop하는 함수에서도 하드코딩함
+                lat_rough_crop = lat_tmp[3800 : 4500, 3400 : 4400]
+                lon_rough_crop = lon_tmp[3800 : 4500, 3400 : 4400]
+                joblib.dump(lat_rough_crop, "./data/lat_rough_crop.pkl")
+                joblib.dump(lon_rough_crop, "./data/lon_rough_crop.pkl")
+
+            lat_tmp, lon_tmp, chla, msg = crop_by_masking_remove_outliers(
+                lat_tmp, lon_tmp, chla, lat_range, lon_range
             )
             if msg is not None:
                 print(f"Skipping {date} by {msg}.")
                 continue
 
-            if date == dates_str[0]:
-                lat_criteria = lat
-                lon_criteria = lon
-            else:
-                assert np.array_equal(lat, lat_criteria), "lat mismatch!!"
-                assert np.array_equal(lon, lon_criteria), "lng mismatch!!"
-            FIXME: 밑에서 그림 그릴때 lat, lon에 nna이 없어야함. 원본 그냥 그리지 말까?
-            nan 없는거 저장하려면 위에 코드 살짝 고쳐야함.
-
-            시계열 보간하는 부분은 이제 nan 없는 mask로 뽑은 영역들로만 진행하면 될듯?
+            # if date == dates_str[0]:
+            #     lat = lat_tmp
+            #     lon = lon_tmp
+            # else:
+            #     assert np.array_equal(lat_tmp, lat), "lat mismatch!!"
+            #     assert np.array_equal(lon_tmp, lon), "lng mismatch!!"
 
             dict_chla_merged[date] = chla
-            # dict_lat_merged[dates] = lat
-            # dict_lon_merged[dates] = lon
+            dict_lat_merged[date] = lat_tmp
+            dict_lon_merged[date] = lon_tmp
 
         joblib.dump(dict_chla_merged, "./data/dict_chla_merged.pkl")
-        joblib.dump(lat_criteria, "./data/lat_criteria.pkl")
-        joblib.dump(lon_criteria, "./data/lon_criteria.pkl")
+        joblib.dump(dict_lat_merged, "./data/dict_lat_merged.pkl")
+        joblib.dump(dict_lon_merged, "./data/dict_lon_merged.pkl")
 
     # crop, outlier 제거한 이미지 저장
     chla_whole = joblib.load("./data/dict_chla_merged.pkl")
-    lat_criteria = joblib.load("./data/lat_criteria.pkl").data[:]
-    lon_criteria = joblib.load("./data/lon_criteria.pkl").data[:]
+    lat = joblib.load("./data/lat_rough_crop.pkl")
+    lon = joblib.load("./data/lon_rough_crop.pkl")
     for idx, date in enumerate(dates_str):
         target_date = pd.to_datetime(date)
         title = f'Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
@@ -103,41 +107,42 @@ if __name__ == "__main__":
         chla = (
             chla_whole[date]
             if chla_whole[date] is not None
-            else np.full_like(lat_criteria, np.nan)
+            else np.full_like(lat, np.nan)
         )
-        draw_img(lat_criteria, lon_criteria, chla, title, fname)
+        draw_img(lat, lon, chla, title, fname)
 
     # 시간보간 =================================================================
-
     # FIXME: 실제 ROI 영역의 mask에 해당하는 것들로 연산되도록 바꾸기
     # 실제 mask들은 모든 sample에서 동인한 인덱스를 가지므로 df로 만들어도 될듯.
     # TODO: 전후5일 : 10일까지 linear 보간을 허용해보자.
-    lat_criteria = joblib.load("./data/lat_criteria.pkl").data[:]
-    lon_criteria = joblib.load("./data/lon_criteria.pkl").data[:]
-
     if not os.path.exists("./data/chla_Tintp.pkl"):
         chla_whole = joblib.load("./data/dict_chla_merged.pkl")
+        lat_whole = joblib.load("./data/dict_lat_merged.pkl")
+        lon_whole = joblib.load("./data/dict_lon_merged.pkl")
+
         assert len(chla_whole) == len(dates_str), "불러온 데이터의 개수가 맞지 않음"
+        assert len(lat_whole) == len(dates_str), "불러온 데이터의 개수가 맞지 않음"
+        assert len(lon_whole) == len(dates_str), "불러온 데이터의 개수가 맞지 않음"
 
-        # Create a 3D array to store chlorophyll-a data
-        chla_3d = np.full((len(dates_str), *lat_criteria.shape), np.nan)
+        # # Create a 3D array to store chlorophyll-a data
+        # chla_3d = np.full((len(dates_str), *lat.shape), np.nan)
 
-        # Populate the 3D array with available data
-        for idx, date in enumerate(dates_str):
-            if chla_whole[date] is not None:
-                chla_3d[idx] = chla_whole[date]
+        # # Populate the 3D array with available data
+        # for idx, date in enumerate(dates_str):
+        #     if chla_whole[date] is not None:
+        #         chla_3d[idx] = chla_whole[date]
 
-        # Create a DataFrame to store the chlorophyll-a data
-        columns = [
-            f"lat{i}_lon{j}"
-            for i in range(lat_criteria.shape[0])
-            for j in range(lat_criteria.shape[1])
-        ]
-        df_chla = pd.DataFrame(
-            chla_3d.reshape(len(dates_str), -1),
-            index=pd.to_datetime(dates_str),
-            columns=columns,
-        )
+        # # Create a DataFrame to store the chlorophyll-a data
+        # columns = [
+        #     f"lat{i}_lon{j}"
+        #     for i in range(lat.shape[0])
+        #     for j in range(lat.shape[1])
+        # ]
+        # df_chla = pd.DataFrame(
+        #     chla_3d.reshape(len(dates_str), -1),
+        #     index=pd.to_datetime(dates_str),
+        #     columns=columns,
+        # )
 
         assert is_equivalent_time_interval(
             df_chla.index, pd.Timedelta("1D")
@@ -187,7 +192,7 @@ if __name__ == "__main__":
             f"% of existing values after Time-Intp.: {100 * num_nonan_aft / df_chla.size :.2f}%"
         )
 
-        chla_3d_Tintp = df_chla.to_numpy().reshape(len(dates_str), *lat_criteria.shape)
+        chla_3d_Tintp = df_chla.to_numpy().reshape(len(dates_str), *lat.shape)
 
         joblib.dump(chla_3d_Tintp, "./data/chla_Tintp.pkl")
     else:
@@ -200,6 +205,7 @@ if __name__ == "__main__":
     #     fname = f"./outputs/{date}_chl_TimeItp.png"
     #     chla = chla_3d_Tintp[idx]
     #     draw_img(lat_criteria, lon_criteria, chla, title, fname)
+
 
     # FIXME: lat, lon중에서 임시로 crop한거말고 실제로 roi 내부 mask로 연산하도록 바꾸기
     # 클로로필 전용 격자 생성  ==================================================
@@ -218,10 +224,10 @@ if __name__ == "__main__":
         # 각각의 위경도를 가지고 있고, 그에따른 각각의 matching index를 가질테니
         # 필요없을거같은데 ..
         lat_alloc_idx = np.argmin(
-            np.abs(lat_criteria.reshape(-1, 1) - lat_mesh[:, 0]), axis=1
+            np.abs(lat.reshape(-1, 1) - lat_mesh[:, 0]), axis=1
         )
         lon_alloc_idx = np.argmin(
-            np.abs(lon_criteria.reshape(-1, 1) - lon_mesh[0, :]), axis=1
+            np.abs(lon.reshape(-1, 1) - lon_mesh[0, :]), axis=1
         )
 
         # if multiple points are allocated to the same grid, take the average
@@ -233,8 +239,8 @@ if __name__ == "__main__":
                 lat_mask = lat_alloc_idx == idx_lat
                 lon_mask = lon_alloc_idx == idx_lon
 
-                mask = lat_mask.reshape(lat_criteria.shape) & lon_mask.reshape(
-                    lon_criteria.shape
+                mask = lat_mask.reshape(lat.shape) & lon_mask.reshape(
+                    lon.shape
                 )
                 num_selected = mask.sum()
                 if num_selected > 0:  # 자료가 하나라도 있으면 기록
@@ -254,8 +260,8 @@ if __name__ == "__main__":
         chla_3d_grid = joblib.load("./data/chla_grid.pkl")
 
     # TODO: 왜 draw_img에서 영역이 바뀌었을까?
-    lat_criteria
-    lon_criteria  # 이건 실제 데이터가 있는 영역인건가?
+    lat
+    lon  # 이건 실제 데이터가 있는 영역인건가?
     lat_mesh  # 이건 임의로 잡은 영역인거고
     lon_mesh
 
@@ -275,17 +281,17 @@ if __name__ == "__main__":
     chla_SpaceIntp_flags = []
     for idx, date in enumerate(dates_str):
         chla_SpaceIntp, flags = interpolate_space(
-            lat_criteria, lon_criteria, chla_3d_grid[idx], method="linear"
+            lat, lon, chla_3d_grid[idx], method="linear"
         )
         chla_SpaceIntp_whole.append(chla_SpaceIntp)
         chla_SpaceIntp_flags.append(flags)
 
     # 육지 부분 nan 마스킹
-    chla_SpaceIntp = maskoceans(lon, lat, chla_SpaceIntp, inlands=True).data
+    chla_SpaceIntp = maskoceans(lon_tmp, lat_tmp, chla_SpaceIntp, inlands=True).data
 
     # save outputs
     output_fname = f"./outputs/{dates}_processed_chl.nc"
-    save_crop_data_to_netcdf(target_file, output_fname, lat, lon, chla_SpaceIntp)
+    save_crop_data_to_netcdf(target_file, output_fname, lat_tmp, lon_tmp, chla_SpaceIntp)
 
     # crop, outlier 제거, 시간보간, 공간보간한 이미지 저장
     for idx, date in enumerate(dates_str):
@@ -293,6 +299,6 @@ if __name__ == "__main__":
         title = f'SpatioTime-Interpolated Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
         fname = f"./outputs/{date}_chl_SpaceTimeItp.png"
         chla = chla_3d_Tintp[idx]
-        draw_img(lat_criteria, lon_criteria, chla, title, fname)
+        draw_img(lat, lon, chla, title, fname)
 
     print("Processing finished well!")

@@ -22,6 +22,8 @@ data/**/*.npy
 data/**/*.png
 data/cctv
 
+figure/**/*.png
+
 *.zip
 *.gz
 *.h5
