@@ -79,14 +79,17 @@ def draw_img(lat, lon, chla, title: str = "", fname: str = "img.png") -> None:
     # pcm = map.pcolormesh(x, y, chla, cmap="jet", norm=norm)
     # basemap_colorbar(pcm, applyNorm=True, label="Chl-a $(mg/m^3)$")
 
-    norm = LogNorm(vmin=0.01, vmax=20)
+    norm = LogNorm(vmin=0.01, vmax=20.1)
     pcm = map.pcolormesh(x, y, chla, cmap="jet", norm=norm)
     ax = plt.gca()
     divider = make_axes_locatable(ax)
     cax = divider.append_axes("right", size="5%", pad=0.05)
     cb = plt.colorbar(
-        pcm, cax=cax, label="Chl-a $(mg/m^3)$", ticks=[0.01, 0.1, 1, 5], format="%.1f"
-        # FIXME: scale에 대한 이해를 바탕으로 tick간격 조정. 민기씨는 어떻게 줬었더라?
+        pcm,
+        cax=cax,
+        label="Chl-a $(mg/m^3)$",
+        ticks=[0.01, 0.1, 1, 5, 10, 20],
+        format="%.1f",
     )
 
     plt.tight_layout()
@@ -240,9 +243,8 @@ def interpolate_time(target_chla_crop, chla_items: list):
     과거 2일 중 하루라도 있고, 미래 2일 중 하루라도있으면 걔네로 보간!
     """
     assert len(chla_items) == 5, "the item should be pred2, pred1, target, next1, next2"
-    # FIXME: 로직 바꾸기 : 과거 2일 중 하루라도 있으면, 미래 2일 중 하루라도 있으면 보간
     # Find indices where target data is NaN
-    nan_mask = np.isnan(target_chla_crop)  # FIXME: drop 3
+    nan_mask = np.isnan(target_chla_crop)
 
     # Combine data from -2, -1, +1, +2 days
     combined_chla = np.array(
@@ -278,7 +280,7 @@ def interpolate_time(target_chla_crop, chla_items: list):
     return target_chla_crop
 
 
-def interpolate_space(lat, lon, chla, method: str = "linear"):
+def interpolate_space(lat, lon, chla):
     """
     Perform spatial interpolation on the given CHLA data.
     lat: 1d ndarray (grid에 맞춰진 latitudes)
@@ -287,10 +289,9 @@ def interpolate_space(lat, lon, chla, method: str = "linear"):
     """
     assert lat.ndim == 1, "lat should be 1D array!"
     assert lon.ndim == 1, "lon should be 1D array!"
-    assert chla.shape == (lat.size(), lon.size()), "Shape mismatch!"
+    assert chla.shape == (lat.size, lon.size), "Shape mismatch!"
 
-    valid_mask = ~np.isnan(chla)
-
+    # valid_mask = ~np.isnan(chla)
     # valid_lat = lat[valid_mask]
     # valid_lon = lon[valid_mask]
     # valid_chla = chla[valid_mask]
@@ -298,52 +299,42 @@ def interpolate_space(lat, lon, chla, method: str = "linear"):
     #     points=(valid_lat, valid_lon), values=valid_chla, xi=(lat, lon), method=method
     # )
 
-    # Define the local area radius (in degrees)
-    local_radius = 2
+    local_radius = 2  # FIXME:
 
-    # Create a meshgrid of lat/lon
     lat_grid, lon_grid = np.meshgrid(lat, lon, indexing="ij")
 
-    # Initialize the interpolated CHLA array
-    interpolated_chla = np.full(chla.shape, np.nan)
+    # Perform local interpolation for each NaN point : 약 60초 소요
+    # 하나가 먼저 보간되면, 다음 보간될거에도 영향을 줄 수 있어 연쇄적임.
+    nan_indices = np.argwhere(np.isnan(chla))
+    for idx_lat, idx_lon in nan_indices:
+        if np.isnan(chla[idx_lat, idx_lon]):
 
-    # Perform local interpolation for each NaN point
-    for i in range(lat.shape[0]):
-        for j in range(lon.shape[1]):
-            if np.isnan(chla[i, j]):
+            # matrix boundary에 따른 범위 설정
+            lat_min = max(0, idx_lat - local_radius)
+            lat_max = min(lat.size - 1, idx_lat + local_radius)
+            lon_min = max(0, idx_lon - local_radius)
+            lon_max = min(lon.size - 1, idx_lon + local_radius)
 
-                # Create a mask for the local area
-                local_mask = (
-                    (lat_grid >= lat[i, j] - local_radius)
-                    & (lat_grid <= lat[i, j] + local_radius)
-                    & (lon_grid >= lon[i, j] - local_radius)
-                    & (lon_grid <= lon[i, j] + local_radius)
-                    & valid_mask
-                )
+            local_mask = (
+                (lat_grid >= lat[lat_min])
+                & (lat_grid <= lat[lat_max])
+                & (lon_grid >= lon[lon_min])
+                & (lon_grid <= lon[lon_max])
+            )
+            local_chla = chla[local_mask]
 
-                # Extract local valid points
-                local_lat = lat_grid[local_mask]
-                local_lon = lon_grid[local_mask]
-                local_chla = chla[local_mask]
+            if np.isnan(local_chla).sum() == local_chla.size:
+                continue
 
-                if local_lat.size > 0:
-                    # Perform interpolation using griddata for the local area
-                    interpolated_chla[i, j] = griddata(
-                        points=(local_lat, local_lon),
-                        values=local_chla,
-                        xi=(lat[i, j], lon[i, j]),
-                        method=method,
-                    )
+            chla[idx_lat, idx_lon] = np.nanmean(local_chla)
 
-    # Replace the original NaN values with the interpolated values
-    chla[np.isnan(chla)] = interpolated_chla[np.isnan(chla)]
-
-    # FIXME: 보간 후에도 NaN이 많으면 이미지는 그대로 두고, 시간에 따른 flag에만 따로표기?
-    flag = None
+    # 보간 후에도 NaN이 많으면 이미지는 그대로 두고, 시간에 따른 flag에만 따로표기?
+    flag = True
     if np.count_nonzero(~np.isnan(chla)) * 10 < chla.size * 4:
         print("Data points are less than 40% !!!")
-        flag = "DataPointsLessThan40"
-    return interpolated_chla, flag
+        flag = False
+
+    return chla, flag
 
 
 def save_crop_data_to_netcdf(target_file, output_file, lat_crop, lon_crop, chla_crop):

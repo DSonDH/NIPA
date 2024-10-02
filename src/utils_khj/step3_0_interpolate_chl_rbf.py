@@ -127,18 +127,18 @@ if __name__ == "__main__":
             # 좌표변환
             x, y = transform(inProj, outProj, lon, lat)
 
-            # # RBF 공간보간
-            # # chl_a=interpolate_rbf(x,y,chl_a)
-            # from multiprocessing import Pool
-            # x=data_reshape(x)
-            # y=data_reshape(y)
-            # window=data_reshape(chl_a)
-            # total_data=np.concatenate([x[:,np.newaxis,:,:],y[:,np.newaxis,:,:],window[:,np.newaxis,:,:]],axis=1)
-            # num_cores = 5
-            # pool = Pool(num_cores)
-            # new_chl=pool.map(chl_rbf, total_data)
-            # new_chl=np.array(new_chl)
-            # chl_a=np.concatenate([np.concatenate(new_chl[14*i:14*(i+1)],axis=1) for i in range(10)],axis=0)
+            # RBF 공간보간
+            # chl_a=interpolate_rbf(x,y,chl_a)
+            from multiprocessing import Pool
+            x=data_reshape(x)
+            y=data_reshape(y)
+            window=data_reshape(chl_a)
+            total_data=np.concatenate([x[:,np.newaxis,:,:],y[:,np.newaxis,:,:],window[:,np.newaxis,:,:]],axis=1)
+            num_cores = 5
+            pool = Pool(num_cores)
+            new_chl=pool.map(chl_rbf, total_data)
+            new_chl=np.array(new_chl)
+            chl_a=np.concatenate([np.concatenate(new_chl[14*i:14*(i+1)],axis=1) for i in range(10)],axis=0)
 
             # 보간 데이터 저장
             np.save(f"{data_save_path}/{chl_fn}", chl_a.data)
