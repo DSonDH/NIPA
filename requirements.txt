@@ -1,0 +1,14 @@
+basemap==1.4.1
+basemap-data-hires==1.3.2
+h5py==3.11.0
+joblib==1.4.2
+matplotlib==3.8.4
+netcdf4==1.7.1.post2
+numpy==1.26.4
+omegaconf==2.3.0
+pandas==2.2.3
+scikit-learn==1.5.2
+scipy==1.13.1
+torch==2.4.1
+torchvision==0.19.1
+requests==2.32.3

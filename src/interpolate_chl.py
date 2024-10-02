@@ -1,14 +1,9 @@
-import gc
 import os
 import time
 import joblib
 import numpy as np
 import pandas as pd
-import matplotlib.pyplot as plt
 
-from netCDF4 import Dataset
-from datetime import datetime, timedelta
-from scipy.interpolate import griddata
 from mpl_toolkits.basemap import maskoceans
 
 # 결과 시각화 (원하는 경우)
@@ -27,27 +22,14 @@ from interpolate_chl_utils import (
 
 from multiprocessing import Pool
 
+
 def process_interpolate_space(args):
     lat_grid, lon_grid, chla_3d_grid_sample = args
-    chla_SpaceIntp, usable = interpolate_space(
-        lat_grid, lon_grid, chla_3d_grid_sample
-    )
-    return chla_SpaceIntp, usable
+    chla_SpaceIntp = interpolate_space(lat_grid, lon_grid, chla_3d_grid_sample)
+    return chla_SpaceIntp
 
 
 if __name__ == "__main__":
-    """
-    # TODO:FIXME:
-    1. crop area최적화 : ROI를 포함하는 crop mask 뽑아서 그냥 2d아닌 1d로 전처리 진행하자
-
-    2. ROI랑 sample이랑 그림 그려보면 영역 다른거 왜 그런건지 원인 찾기.
-        서로 포함하지 않는 영역이 있으니깐 좀 이상함. shift + rescale된거같은 느낌
-    
-    3. 가시화해서 잘 됬는지 확인
-
-    4. 공간보간 구현 및 가시화
-    """
-
     os.makedirs("./outputs", exist_ok=True)
 
     base_dir = "E:/chlp"
@@ -78,8 +60,8 @@ if __name__ == "__main__":
             lat_tmp, lon_tmp, chla = load_data(target_file)
             if date == dates_str[0]:
                 # FIXME hardcoding. crop하는 함수에서도 하드코딩함
-                lat_rough_crop = lat_tmp[3800 : 4500, 3400 : 4400]
-                lon_rough_crop = lon_tmp[3800 : 4500, 3400 : 4400]
+                lat_rough_crop = lat_tmp[3800:4500, 3400:4400]
+                lon_rough_crop = lon_tmp[3800:4500, 3400:4400]
                 joblib.dump(lat_rough_crop, "./data/lat_rough_crop.pkl")
                 joblib.dump(lon_rough_crop, "./data/lon_rough_crop.pkl")
 
@@ -105,8 +87,8 @@ if __name__ == "__main__":
         joblib.dump(dict_lat_merged, "./data/dict_lat_merged.pkl")
         joblib.dump(dict_lon_merged, "./data/dict_lon_merged.pkl")
 
-        joblib.dump(dict_lat_merged['20190101'], "./data/lat_ROI_in_roughArea.pkl")
-        joblib.dump(dict_lon_merged['20190101'], "./data/lon_ROI_in_roughArea.pkl")
+        joblib.dump(dict_lat_merged["20190101"], "./data/lat_ROI_in_roughArea.pkl")
+        joblib.dump(dict_lon_merged["20190101"], "./data/lon_ROI_in_roughArea.pkl")
 
     # crop, outlier 제거한 이미지 저장
     # chla_whole = joblib.load("./data/dict_chla_merged.pkl")
@@ -136,9 +118,13 @@ if __name__ == "__main__":
         lat_roi = lat_rough[valid_mask]
         lon_roi = lon_rough[valid_mask]
 
-        df_chla = pd.DataFrame(index=pd.to_datetime(dates_str),columns=np.arange(lat_roi.size))
+        df_chla = pd.DataFrame(
+            index=pd.to_datetime(dates_str), columns=np.arange(lat_roi.size)
+        )
 
-        assert is_equivalent_time_interval(df_chla.index, pd.Timedelta("1D")), "시간 간격이 1일로 일정하지 않음"
+        assert is_equivalent_time_interval(
+            df_chla.index, pd.Timedelta("1D")
+        ), "시간 간격이 1일로 일정하지 않음"
 
         for idx, date in enumerate(dates_str):
             if chla_whole[date] is None:
@@ -217,6 +203,7 @@ if __name__ == "__main__":
     interval = 0.0025  # FIXME: Define the interval
     lat_grid = np.arange(lat_range[0], lat_range[1] + interval, interval)
     lon_grid = np.arange(lon_range[0], lon_range[1] + interval, interval)
+
     # 클로로필 전용 격자 생성  ==================================================
     if not os.path.exists("./data/chla_grided.pkl"):
         # Create a grid spanning the lat_range and lon_range with the same interval
@@ -284,29 +271,41 @@ if __name__ == "__main__":
     #     chla_SpaceIntp_whole.append(chla_SpaceIntp)
     #     list_is_usable.append(usable)
 
-    pool = Pool(10)
-    results = pool.map(
-        process_interpolate_space,
-        [(lat_grid, lon_grid, chla_3d_grid[idx]) for idx in range(20)]  # len(dates_str)
-    )
+    if not os.path.exists("./outputs/chla_interp_finished.pkl"):
+        pool = Pool(20)
+        
+        results = pool.map(
+            process_interpolate_space,
+            [(lat_grid, lon_grid, chla_3d_grid[idx]) for idx in range(2)],  # FIXME:
+        )
 
-    chla_SpaceIntp_whole, list_is_usable = zip(*results)
+        chla_SpaceIntp_whole = np.array([result for result in results])
 
+        # 육지 부분 nan 마스킹  FIXME: 이것도 모델입장에서는 ... 안좋을지도?
+        lat_grid_dup = np.tile(lat_grid, (chla_3d_grid.shape[2], 1)).T[::-1, :]
+        lon_grid_dup = np.tile(lon_grid, (chla_3d_grid.shape[1], 1))
 
-    # 육지 부분 nan 마스킹
-    # TODO: 이것도 시간에 따라서 각각 처리해야하나?
-    chla_SpaceIntp = maskoceans(lon_tmp, lat_tmp, chla_SpaceIntp, inlands=True).data
+        for i in range(len(dates_str)):
+            chla_SpaceIntp = maskoceans(
+                lon_grid_dup, lat_grid_dup, chla_SpaceIntp_whole[i, ...], inlands=True
+            ).data
 
-    # save outputs
-    output_fname = f"./outputs/{dates}_processed_chl.nc"
-    save_crop_data_to_netcdf(target_file, output_fname, lat_tmp, lon_tmp, chla_SpaceIntp)
+        # save outputs
+        output_fname = f"./outputs/chla_interp_finished.pkl"
+        joblib.dump(chla_SpaceIntp_whole, output_fname)
+
+        # save_crop_data_to_netcdf(
+        #     target_file, output_fname, lat_grid_dup, lon_grid_dup, chla_SpaceIntp
+        # )
+    else:
+        chla_SpaceIntp_whole = joblib.load("./outputs/chla_interp_finished.pkl")
 
     # crop, outlier 제거, 시간보간, 공간보간한 이미지 저장
     for idx, date in enumerate(dates_str):
         target_date = pd.to_datetime(date)
         title = f'SpatioTime-Interpolated Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
         fname = f"./outputs/{date}_chl_SpaceTimeItp.png"
-        chla = chla_3d_Tintp[idx]
-        draw_img(lat, lon, chla, title, fname)
+        chla = chla_SpaceIntp_whole[idx]
+        draw_img(lat_grid_dup, lon_grid_dup, chla, title, fname)
 
     print("Processing finished well!")
