@@ -271,34 +271,32 @@ if __name__ == "__main__":
     #     chla_SpaceIntp_whole.append(chla_SpaceIntp)
     #     list_is_usable.append(usable)
 
-    if not os.path.exists("./outputs/chla_interp_finished.pkl"):
+    if not os.path.exists("./data/chla_interp_finished.pkl"):
         pool = Pool(20)
-        
+
         results = pool.map(
             process_interpolate_space,
-            [(lat_grid, lon_grid, chla_3d_grid[idx]) for idx in range(2)],  # FIXME:
+            [(lat_grid, lon_grid, chla_3d_grid[idx]) for idx in range(len(dates_str))],
         )
 
         chla_SpaceIntp_whole = np.array([result for result in results])
 
-        # 육지 부분 nan 마스킹  FIXME: 이것도 모델입장에서는 ... 안좋을지도?
+        # # 육지 부분 nan 마스킹  TODO: 이건 dataloader에서 처리하는게 좋을듯
         lat_grid_dup = np.tile(lat_grid, (chla_3d_grid.shape[2], 1)).T[::-1, :]
         lon_grid_dup = np.tile(lon_grid, (chla_3d_grid.shape[1], 1))
-
-        for i in range(len(dates_str)):
-            chla_SpaceIntp = maskoceans(
-                lon_grid_dup, lat_grid_dup, chla_SpaceIntp_whole[i, ...], inlands=True
-            ).data
+        # for i in range(len(dates_str)):
+        #     chla_SpaceIntp = maskoceans(
+        #         lon_grid_dup, lat_grid_dup, chla_SpaceIntp_whole[i, ...], inlands=True
+        #     ).data
 
         # save outputs
-        output_fname = f"./outputs/chla_interp_finished.pkl"
-        joblib.dump(chla_SpaceIntp_whole, output_fname)
+        joblib.dump(chla_SpaceIntp_whole, f"./data/chla_interp_finished.pkl")
 
         # save_crop_data_to_netcdf(
         #     target_file, output_fname, lat_grid_dup, lon_grid_dup, chla_SpaceIntp
         # )
     else:
-        chla_SpaceIntp_whole = joblib.load("./outputs/chla_interp_finished.pkl")
+        chla_SpaceIntp_whole = joblib.load("./data/chla_interp_finished.pkl")
 
     # crop, outlier 제거, 시간보간, 공간보간한 이미지 저장
     for idx, date in enumerate(dates_str):
