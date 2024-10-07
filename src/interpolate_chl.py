@@ -262,17 +262,20 @@ if __name__ == "__main__":
     # exit()
 
     # 공간 보간 =================================================================
-    # chla_SpaceIntp_whole = []
-    # list_is_usable = []
-    # for idx in range(len(dates_str)):
-    #     chla_SpaceIntp, usable = interpolate_space(
-    #         lat_grid, lon_grid, chla_3d_grid[idx]
-    #     )
-    #     chla_SpaceIntp_whole.append(chla_SpaceIntp)
-    #     list_is_usable.append(usable)
-
+    lat_grid_dup = np.tile(lat_grid, (chla_3d_grid.shape[2], 1)).T[::-1, :]
+    lon_grid_dup = np.tile(lon_grid, (chla_3d_grid.shape[1], 1))
+    """ old code
+    chla_SpaceIntp_whole = []
+    list_is_usable = []
+    for idx in range(len(dates_str)):
+        chla_SpaceIntp, usable = interpolate_space(
+            lat_grid, lon_grid, chla_3d_grid[idx]
+        )
+        chla_SpaceIntp_whole.append(chla_SpaceIntp)
+        list_is_usable.append(usable)
+    """
     if not os.path.exists("./data/chla_interp_finished.pkl"):
-        pool = Pool(20)
+        pool = Pool(30)  # 20으로 했을 때 9시간 소요
 
         results = pool.map(
             process_interpolate_space,
@@ -282,8 +285,6 @@ if __name__ == "__main__":
         chla_SpaceIntp_whole = np.array([result for result in results])
 
         # # 육지 부분 nan 마스킹  TODO: 이건 dataloader에서 처리하는게 좋을듯
-        lat_grid_dup = np.tile(lat_grid, (chla_3d_grid.shape[2], 1)).T[::-1, :]
-        lon_grid_dup = np.tile(lon_grid, (chla_3d_grid.shape[1], 1))
         # for i in range(len(dates_str)):
         #     chla_SpaceIntp = maskoceans(
         #         lon_grid_dup, lat_grid_dup, chla_SpaceIntp_whole[i, ...], inlands=True

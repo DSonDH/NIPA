@@ -299,7 +299,7 @@ def interpolate_space(lat, lon, chla):
     #     points=(valid_lat, valid_lon), values=valid_chla, xi=(lat, lon), method=method
     # )
 
-    local_radius = 100  # FIXME:  꽤 큰 범위인데 왜 채워지지 않는걸까
+    local_radius = 20  # FIXME:
 
     lat_grid, lon_grid = np.meshgrid(lat, lon, indexing="ij")
 
@@ -335,7 +335,7 @@ def interpolate_space(lat, lon, chla):
     #     print("Data points are less than 40% !!!")
     #     flag = False
 
-    return chla
+    return chla_new
 
 
 def save_crop_data_to_netcdf(target_file, output_file, lat_crop, lon_crop, chla_crop):
