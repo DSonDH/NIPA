@@ -38,6 +38,10 @@ if __name__ == "__main__":
     kernel = np.ones((5, 5)) / 25  # 5x5 box filter
     lat_range = (33.8, 34.8)
     lon_range = (125.5, 127.5)
+
+    #FIXME: debug용
+    dates_str = ["20190111"]
+
     if not os.path.exists("./data/dict_chla_merged.pkl"):
         # 모든 데이터 매번 읽을수는 없으므로, 읽괄 읽고 ROI선택하고 QC해서 저장해놓기
         dict_chla_merged = {k: None for k in dates_str}
@@ -68,6 +72,17 @@ if __name__ == "__main__":
             lat_tmp, lon_tmp, chla, msg = crop_by_masking_remove_outliers(
                 lat_tmp, lon_tmp, chla, lat_range, lon_range
             )
+
+
+
+            target_date = pd.to_datetime(date)
+            title = f'Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
+            fname = f"./outputs/{date}_chl_original.png"
+            draw_img(lat_rough_crop, lon_rough_crop, chla, title, fname)
+
+
+
+
             if msg is not None:
                 print(f"Skipping {date} by {msg}.")
                 continue
@@ -264,15 +279,15 @@ if __name__ == "__main__":
     # 공간 보간 =================================================================
     lat_grid_dup = np.tile(lat_grid, (chla_3d_grid.shape[2], 1)).T[::-1, :]
     lon_grid_dup = np.tile(lon_grid, (chla_3d_grid.shape[1], 1))
+
     """ old code
     chla_SpaceIntp_whole = []
-    list_is_usable = []
-    for idx in range(len(dates_str)):
-        chla_SpaceIntp, usable = interpolate_space(
+    for idx, date in enumerate(dates_str):
+        target_date = pd.to_datetime(date)
+        chla_SpaceIntp = interpolate_space(
             lat_grid, lon_grid, chla_3d_grid[idx]
         )
         chla_SpaceIntp_whole.append(chla_SpaceIntp)
-        list_is_usable.append(usable)
     """
     if not os.path.exists("./data/chla_interp_finished.pkl"):
         pool = Pool(30)  # 20으로 했을 때 9시간 소요

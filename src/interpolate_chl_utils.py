@@ -79,7 +79,7 @@ def draw_img(lat, lon, chla, title: str = "", fname: str = "img.png") -> None:
     # pcm = map.pcolormesh(x, y, chla, cmap="jet", norm=norm)
     # basemap_colorbar(pcm, applyNorm=True, label="Chl-a $(mg/m^3)$")
 
-    norm = LogNorm(vmin=0.01, vmax=20.1)
+    norm = LogNorm(vmin=0.01, vmax=15.1)
     pcm = map.pcolormesh(x, y, chla, cmap="jet", norm=norm)
     ax = plt.gca()
     divider = make_axes_locatable(ax)
@@ -88,7 +88,7 @@ def draw_img(lat, lon, chla, title: str = "", fname: str = "img.png") -> None:
         pcm,
         cax=cax,
         label="Chl-a $(mg/m^3)$",
-        ticks=[0.01, 0.1, 1, 5, 10, 20],
+        ticks=[0.01, 0.1, 1, 5, 10, 15],
         format="%.1f",
     )
 
@@ -101,6 +101,8 @@ def draw_img(lat, lon, chla, title: str = "", fname: str = "img.png") -> None:
 def speckle_removal(chla):
     """
     스펙클 필터링 함수
+    chla: 2D ndarray
+
     아래의 논문을 참조하여 스펙클 제거 함수 생성
     https://www.tandfonline.com/doi/full/10.1080/01431161.2018.1552818
     함수식: (std9/mean9)-(std8-mean8) > 0.1 => speckle이므로 제거
@@ -110,18 +112,33 @@ def speckle_removal(chla):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", category=RuntimeWarning)
 
-        org_image = chla
+        # window size 설정
+        window_size = (13, 13)  # (3, 3)  # FIXME:
+        sub_window_size = (3, 3)
+        밑에서 org_image를 빼는거 말고, 얘도 3x3 window의 평균으로 계산하면
+        영역에 대해서 speckle검사하는거 같은데... 아래 수식 고쳐보기
+
+
+        pad_size = (window_size[0] // 2, window_size[1] // 2)
+        threshold = 0.1  # 0.1 FIXME:
+
+        org_image = chla.copy()
 
         # 앞뒤 패딩추가
-        chla = np.pad(chla, (1, 1), "constant", constant_values=-9999)
+        chla = np.pad(chla, pad_size, "constant", constant_values=-9999)
         chla = np.where(chla == -9999, np.nan, chla)
+        chla[np.isnan(chla)] = -1.
+        # FIXME:TODO: 아래서 원본으로 덮어쓰면서 추가조건하에 nan을 추가하는것이므로, 
+        # nan 마스킹을 따로해줄 필요는 없음
+
 
         # window 벡터 생성
-        window = np.lib.stride_tricks.sliding_window_view(chla, (3, 3))
+
+        window = np.lib.stride_tricks.sliding_window_view(chla, window_size)
 
         assert np.isnan(window).sum() != window.size, "window에 nan밖에 없음"
 
-        # mean9,std9,mean8,std8 생성
+        # mean9, std9, mean8, std8 생성
         mean9 = np.nanmean(window, axis=(2, 3))
         std9 = np.nanstd(window, axis=(2, 3))
 
@@ -135,11 +152,27 @@ def speckle_removal(chla):
         dummy = np.where(dummy < 0, np.nan, dummy)
         std8 = np.sqrt(dummy)
 
-        # std9/mean9 - std8/mean8 > 0.1
+        # std9/mean9 - std8/mean8 > threshold
         # 연산하다가 nan이 나오면 해당 element는 nan으로 처리
         filtered_image = np.where(
-            (std9 / mean9) - (std8 / mean8) > 0.1, np.nan, org_image
+            (std9 / mean9) - (std8 / mean8) > threshold, np.nan, org_image
         )
+
+        test1 = std9 / mean9
+        test2 = std8 / mean8
+        test3 = (std9 / mean9) - (std8 / mean8)
+
+        np.nanmax(test1)
+        np.nanmax(test2)
+        np.nanmax(test3)
+
+        np.nanmin(test1)
+        np.nanmin(test2)
+        np.nanmin(test3)
+
+        (~np.isnan(filtered_image)).sum()
+        chla.shape
+        org_image.shape
 
     return filtered_image
 
@@ -223,7 +256,14 @@ def crop_by_masking_remove_outliers(data_lat, data_lon, chla, lat_range, lon_ran
     chla_crop_2d[mask_indices] = chla_crop
 
     # remove outliers
-    chla_crop_2d[chla_crop_2d > 20] = np.nan
+    chla_crop_2d[chla_crop_2d > 15] = np.nan  # FIXME:
+
+    # IQR 기반 이상치 제거
+    Q1, Q3 = np.nanpercentile(chla_crop_2d, [25, 75], axis=0)
+    IQR = Q3 - Q1
+    l_bound = Q1 - 1.5 * IQR
+    u_bound = Q3 + 1.5 * IQR
+    chla_crop_2d[(chla_crop_2d < l_bound) | (chla_crop_2d > u_bound)] = np.nan
 
     if np.isnan(chla_crop_2d).sum() == chla_crop_2d.size:
         # 모두 nan이 되었으므로 의미없는 샘플임.
@@ -299,7 +339,7 @@ def interpolate_space(lat, lon, chla):
     #     points=(valid_lat, valid_lon), values=valid_chla, xi=(lat, lon), method=method
     # )
 
-    local_radius = 20  # FIXME:
+    local_radius = 10  # FIXME:
 
     lat_grid, lon_grid = np.meshgrid(lat, lon, indexing="ij")
 
