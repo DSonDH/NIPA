@@ -299,13 +299,13 @@ def interpolate_space(lat, lon, chla):
     #     points=(valid_lat, valid_lon), values=valid_chla, xi=(lat, lon), method=method
     # )
 
-    local_radius = 2  # FIXME:
+    local_radius = 20  # FIXME:
 
     lat_grid, lon_grid = np.meshgrid(lat, lon, indexing="ij")
 
     # Perform local interpolation for each NaN point : 약 60초 소요
-    # 하나가 먼저 보간되면, 다음 보간될거에도 영향을 줄 수 있어 연쇄적임.
     nan_indices = np.argwhere(np.isnan(chla))
+    chla_new = chla.copy()
     for idx_lat, idx_lon in nan_indices:
         if np.isnan(chla[idx_lat, idx_lon]):
 
@@ -326,15 +326,16 @@ def interpolate_space(lat, lon, chla):
             if np.isnan(local_chla).sum() == local_chla.size:
                 continue
 
-            chla[idx_lat, idx_lon] = np.nanmean(local_chla)
+            chla_new[idx_lat, idx_lon] = np.nanmean(local_chla)
 
-    # 보간 후에도 NaN이 많으면 이미지는 그대로 두고, 시간에 따른 flag에만 따로표기?
-    flag = True
-    if np.count_nonzero(~np.isnan(chla)) * 10 < chla.size * 4:
-        print("Data points are less than 40% !!!")
-        flag = False
+    # 설계노트: 이걸 판단하는거는 torch dataloader에서 해도 늦지 않음.
+    # 여기서 설레발 쳐봤자 나중에 고도화 할 때 또 엎어야할지도 모름.
+    # flag = True
+    # if np.count_nonzero(~np.isnan(chla)) * 10 < chla.size * 4:
+    #     print("Data points are less than 40% !!!")
+    #     flag = False
 
-    return chla, flag
+    return chla_new
 
 
 def save_crop_data_to_netcdf(target_file, output_file, lat_crop, lon_crop, chla_crop):
