@@ -73,15 +73,6 @@ if __name__ == "__main__":
                 lat_tmp, lon_tmp, chla, lat_range, lon_range, date=date
             )
 
-            # FIXME: removeit
-            if msg is not None:
-                chla = np.full(lat_rough_crop.shape, np.nan)
-
-            target_date = pd.to_datetime(date)
-            title = f'Outlier Removed Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
-            fname = f"./outputs/{date}_chl_outlierRemoved.png"
-            draw_img(lat_rough_crop, lon_rough_crop, chla, title, fname)
-
             if msg is not None:
                 print(f"Skipping {date} by {msg}.")
                 continue
@@ -105,19 +96,19 @@ if __name__ == "__main__":
         joblib.dump(dict_lon_merged["20190101"], "./data/lon_ROI_in_roughArea.pkl")
 
     # crop, outlier 제거한 이미지 저장
-    # chla_whole = joblib.load("./data/dict_chla_merged.pkl")
-    # lat = joblib.load("./data/lat_rough_crop.pkl")
-    # lon = joblib.load("./data/lon_rough_crop.pkl")
-    # for idx, date in enumerate(dates_str):
-    #     target_date = pd.to_datetime(date)
-    #     title = f'Outlier Removed Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
-    #     fname = f"./outputs/{date}_chl_outlierRemoved.png"
-    #     chla = (
-    #         chla_whole[date]
-    #         if chla_whole[date] is not None
-    #         else np.full_like(lat, np.nan)
-    #     )
-    #     draw_img(lat, lon, chla, title, fname)
+    chla_whole = joblib.load("./data/dict_chla_merged.pkl")
+    lat = joblib.load("./data/lat_rough_crop.pkl")
+    lon = joblib.load("./data/lon_rough_crop.pkl")
+    for idx, date in enumerate(dates_str):
+        target_date = pd.to_datetime(date)
+        title = f'Outlier Removed Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
+        fname = f"./outputs/{date}_chl_outlierRemoved.png"
+        chla = (
+            chla_whole[date]
+            if chla_whole[date] is not None
+            else np.full_like(lat, np.nan)
+        )
+        draw_img(lat, lon, chla, title, fname)
 
     # 시간보간 =================================================================
     if not os.path.exists("./data/chla_Tintp_roughArea.pkl"):
@@ -204,15 +195,15 @@ if __name__ == "__main__":
         lat_rough = joblib.load("./data/lat_ROI_in_roughArea.pkl")
         lon_rough = joblib.load("./data/lon_ROI_in_roughArea.pkl")
 
-    # # crop, outlier 제거, 시간보간한 이미지 저장
-    # lat = joblib.load("./data/lat_rough_crop.pkl")
-    # lon = joblib.load("./data/lon_rough_crop.pkl")
-    # for idx, date in enumerate(dates_str):
-    #     target_date = pd.to_datetime(date)
-    #     title = f'Time-Interpolated Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
-    #     fname = f"./outputs/{date}_chl_TimeItp.png"
-    #     chla = chla_3d_Tintp[idx]
-    #     draw_img(lat, lon, chla, title, fname)
+    # crop, outlier 제거, 시간보간한 이미지 저장
+    lat = joblib.load("./data/lat_rough_crop.pkl")
+    lon = joblib.load("./data/lon_rough_crop.pkl")
+    for idx, date in enumerate(dates_str):
+        target_date = pd.to_datetime(date)
+        title = f'Time-Interpolated Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
+        fname = f"./outputs/{date}_chl_TimeItp.png"
+        chla = chla_3d_Tintp[idx]
+        draw_img(lat, lon, chla, title, fname)
 
     interval = 0.0025  # FIXME: Define the interval
     lat_grid = np.arange(lat_range[0], lat_range[1] + interval, interval)
@@ -265,14 +256,14 @@ if __name__ == "__main__":
     else:
         chla_3d_grid = joblib.load("./data/chla_grided.pkl")
 
-    # # after grid matching, draw the image
-    # lat_grid_dup = np.tile(lat_grid, (chla_3d_grid.shape[2], 1)).T[::-1, :]
-    # lon_grid_dup = np.tile(lon_grid, (chla_3d_grid.shape[1], 1))
-    # for idx, date in enumerate(dates_str):
-    #     target_date = pd.to_datetime(date)
-    #     title = f'Grided Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
-    #     fname = f"./outputs/{date}_chl_TimeItpGridMatch.png"
-    #     draw_img(lat_grid_dup, lon_grid_dup, chla_3d_grid[idx, :], title, fname)
+    # after grid matching, draw the image
+    lat_grid_dup = np.tile(lat_grid, (chla_3d_grid.shape[2], 1)).T[::-1, :]
+    lon_grid_dup = np.tile(lon_grid, (chla_3d_grid.shape[1], 1))
+    for idx, date in enumerate(dates_str):
+        target_date = pd.to_datetime(date)
+        title = f'Grided Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
+        fname = f"./outputs/{date}_chl_TimeItpGridMatch.png"
+        draw_img(lat_grid_dup, lon_grid_dup, chla_3d_grid[idx, :], title, fname)
     # exit()
 
     # 공간 보간 =================================================================
