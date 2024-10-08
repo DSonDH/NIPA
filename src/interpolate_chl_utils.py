@@ -113,71 +113,79 @@ def speckle_removal(chla):
         warnings.simplefilter("ignore", category=RuntimeWarning)
 
         # window size 설정
-        window_size = (13, 13)  # (3, 3)  # FIXME:
-        sub_window_size = (3, 3)
-        밑에서 org_image를 빼는거 말고, 얘도 3x3 window의 평균으로 계산하면
-        영역에 대해서 speckle검사하는거 같은데... 아래 수식 고쳐보기
-
+        window_size = (33, 33)  # (3, 3)  # FIXME
+        sub_window_size = (29, 29)  # (1, 1) FIXME
+        # 밑에서 org_image를 빼는거 말고, 얘도 3x3 window의 평균으로 계산하면
+        # 영역에 대해서 speckle검사하는거 같은데... 아래 수식 고쳐보기
 
         pad_size = (window_size[0] // 2, window_size[1] // 2)
-        threshold = 0.1  # 0.1 FIXME:
+        pad_size_small = (sub_window_size[0] // 2, sub_window_size[1] // 2)
+        threshold = 0.1  # 0.1 FIXME 이거 조절하면 낮은 값의 클로로필도 사라짐
 
         org_image = chla.copy()
 
         # 앞뒤 패딩추가
-        chla = np.pad(chla, pad_size, "constant", constant_values=-9999)
-        chla = np.where(chla == -9999, np.nan, chla)
-        chla[np.isnan(chla)] = -1.
-        # FIXME:TODO: 아래서 원본으로 덮어쓰면서 추가조건하에 nan을 추가하는것이므로, 
+        chla_small = np.pad(chla, pad_size_small, "constant", constant_values=np.nan)
+        chla_big = np.pad(
+            chla_small,
+            (pad_size[0] - pad_size_small[0], pad_size[1] - pad_size_small[1]),
+            "constant",
+            constant_values=np.nan,
+        )
+
+        # FIXME nan도 계산에 포함하려고 하는 코드
+        chla_small[np.isnan(chla_small)] = -1.0
+        chla_big[np.isnan(chla_big)] = -1.0
+        # FIXME:TODO: 아래서 원본으로 덮어쓰면서 추가조건하에 nan을 추가하는것이므로,
         # nan 마스킹을 따로해줄 필요는 없음
 
-
         # window 벡터 생성
+        sub_window = np.lib.stride_tricks.sliding_window_view(
+            chla_small, sub_window_size
+        )
+        window = np.lib.stride_tricks.sliding_window_view(chla_big, window_size)
 
-        window = np.lib.stride_tricks.sliding_window_view(chla, window_size)
-
+        assert np.isnan(sub_window).sum() != window.size, "window에 nan밖에 없음"
         assert np.isnan(window).sum() != window.size, "window에 nan밖에 없음"
 
         # mean9, std9, mean8, std8 생성
-        mean9 = np.nanmean(window, axis=(2, 3))
-        std9 = np.nanstd(window, axis=(2, 3))
+        mean_big = np.nanmean(window, axis=(2, 3))
+        std_big = np.nanstd(window, axis=(2, 3))
 
-        mean8 = (np.nansum(window, axis=(2, 3)) - org_image) / (
-            np.sum(~np.isnan(window), axis=(2, 3)) - 1
-        )
+        # big area에서 small area를 뺀영역에서의 통계값을 추출하여 speckle 판단
+        mean_small = (
+            np.nansum(window, axis=(2, 3)) - np.nansum(sub_window, axis=(2, 3))
+        ) / (np.sum(~np.isnan(window), axis=(2, 3)) - 1)
         dummy = (
-            (np.nansum(window**2, axis=(2, 3)) - org_image**2)
+            (np.nansum(window**2, axis=(2, 3)) - np.nansum(sub_window**2, axis=(2, 3)))
             / (np.sum(~np.isnan(window), axis=(2, 3)) - 1)
-        ) - mean8**2
+        ) - mean_small**2
         dummy = np.where(dummy < 0, np.nan, dummy)
-        std8 = np.sqrt(dummy)
+        std_small = np.sqrt(dummy)
 
-        # std9/mean9 - std8/mean8 > threshold
+        # mean8 = (np.nansum(window, axis=(2, 3)) - org_image) / (
+        #     np.sum(~np.isnan(window), axis=(2, 3)) - 1
+        # )
+        # dummy = (
+        #     (np.nansum(window**2, axis=(2, 3)) - org_image**2)
+        #     / (np.sum(~np.isnan(window), axis=(2, 3)) - 1)
+        # ) - mean8**2
+        # dummy = np.where(dummy < 0, np.nan, dummy)
+        # std8 = np.sqrt(dummy)
+
         # 연산하다가 nan이 나오면 해당 element는 nan으로 처리
         filtered_image = np.where(
-            (std9 / mean9) - (std8 / mean8) > threshold, np.nan, org_image
+            (std_big / mean_big) - (std_small / mean_small) > threshold,
+            np.nan,
+            org_image,
         )
-
-        test1 = std9 / mean9
-        test2 = std8 / mean8
-        test3 = (std9 / mean9) - (std8 / mean8)
-
-        np.nanmax(test1)
-        np.nanmax(test2)
-        np.nanmax(test3)
-
-        np.nanmin(test1)
-        np.nanmin(test2)
-        np.nanmin(test3)
-
-        (~np.isnan(filtered_image)).sum()
-        chla.shape
-        org_image.shape
 
     return filtered_image
 
 
-def crop_by_masking_remove_outliers(data_lat, data_lon, chla, lat_range, lon_range):
+def crop_by_masking_remove_outliers(
+    data_lat, data_lon, chla, lat_range, lon_range, date=None
+):
     """Crop the data to the specified latitude and longitude range.
     그냥 단순 x, y 인덱스로 자르는게 아님.
     왜나하면 위도(lon)의 같은 행에서도 값이 달라지고
@@ -213,26 +221,6 @@ def crop_by_masking_remove_outliers(data_lat, data_lon, chla, lat_range, lon_ran
 
     # if tmp index boundary do not contain lat_range, lon_range, expand initral area
 
-    # 정말 대충 roi먼저 잘라놔야지 연산량 줄어듦
-    # sample_lat = data_lat[3800:4500]
-    # print(
-    #     sample_lat[0, :].min(),
-    #     sample_lat[0, :].max(),
-    #     sample_lat[-1, :].min(),
-    #     sample_lat[-1, :].max(),
-    # )
-    # sample_lon = data_lon[:, 3400:4400]
-    # print(
-    #     sample_lon[:, 0].min(),
-    #     sample_lon[:, 0].max(),
-    #     sample_lon[:, -1].min(),
-    #     sample_lon[:, -1].max(),
-    # )
-    dummy = [(3800, 4500), (3400, 4400)]
-    data_lat = data_lat[dummy[0][0] : dummy[0][1], dummy[1][0] : dummy[1][1]]
-    data_lon = data_lon[dummy[0][0] : dummy[0][1], dummy[1][0] : dummy[1][1]]
-    chla = chla[dummy[0][0] : dummy[0][1], dummy[1][0] : dummy[1][1]]
-
     mask = data_lon >= lon_range[0]
     mask &= data_lon <= lon_range[1]
     mask &= data_lat >= lat_range[0]
@@ -242,24 +230,57 @@ def crop_by_masking_remove_outliers(data_lat, data_lon, chla, lat_range, lon_ran
     if mask.sum() == 0:
         return None, None, None, "CroppedAreaAllNaN"
 
-    lat_crop = data_lat[mask].data
-    lon_crop = data_lon[mask].data
-    chla_crop = chla[mask].data
+    # roi 만족하는 것들에서 rough crop을 계산하는게 정확한듯
+    lat_mask = data_lat[mask].data
+    lon_mask = data_lon[mask].data
+    chla_mask = chla[mask].data
 
     # reshape to 2D
     lat_crop_2d = np.full(data_lat.shape, np.nan)
     lon_crop_2d = np.full(data_lon.shape, np.nan)
     chla_crop_2d = np.full(chla.shape, np.nan)
 
-    lat_crop_2d[mask_indices] = lat_crop
-    lon_crop_2d[mask_indices] = lon_crop
-    chla_crop_2d[mask_indices] = chla_crop
+    lat_crop_2d[mask_indices] = lat_mask
+    lon_crop_2d[mask_indices] = lon_mask
+    chla_crop_2d[mask_indices] = chla_mask
+
+    # 실제 roi 영역을 기준으로 rough crop
+    idx_lat_top = np.where((~np.isnan(lat_crop_2d)).any(axis=1))[0][0]
+    idx_lat_btm = np.where((~np.isnan(lat_crop_2d)).any(axis=1))[0][-1]
+    idx_lon_r = np.where((~np.isnan(lon_crop_2d)).any(axis=0))[0][-1]
+    idx_lon_l = np.where((~np.isnan(lon_crop_2d)).any(axis=0))[0][0]
+
+    cut_range = [(idx_lat_top, idx_lat_btm), (idx_lon_l, idx_lon_r)]
+    # [(3839, 4169), (3532, 4251)]
+    # 3940:4166, 3748:4217 이건 실제 masking전에 roi를 기준으로 한건데 뭔가 더 크게 잡혀서 안쓰려고 함.
+    # cut_range = [(3800, 4500), (3400, 4400)] 이건 내가 수동으로 잡은거.
+    lat_crop_2d = lat_crop_2d[
+        cut_range[0][0] : cut_range[0][1], cut_range[1][0] : cut_range[1][1]
+    ]
+    lon_crop_2d = lon_crop_2d[
+        cut_range[0][0] : cut_range[0][1], cut_range[1][0] : cut_range[1][1]
+    ]
+    chla_crop_2d = chla_crop_2d[
+        cut_range[0][0] : cut_range[0][1], cut_range[1][0] : cut_range[1][1]
+    ]
+
+    # save original cropped image (before removing outliers)
+    target_date = pd.to_datetime(date)
+    title = f'Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
+    fname = f"./outputs/{date}_chl_original.png"
+    draw_img(
+        data_lat[3839:4169, 3532:4251],
+        data_lon[3839:4169, 3532:4251],
+        chla_crop_2d,
+        title,
+        fname,
+    )
 
     # remove outliers
-    chla_crop_2d[chla_crop_2d > 15] = np.nan  # FIXME:
+    chla_crop_2d[chla_crop_2d >= 15] = np.nan  # FIXME:
 
     # IQR 기반 이상치 제거
-    Q1, Q3 = np.nanpercentile(chla_crop_2d, [25, 75], axis=0)
+    Q1, Q3 = np.nanpercentile(chla_crop_2d, [25, 75])
     IQR = Q3 - Q1
     l_bound = Q1 - 1.5 * IQR
     u_bound = Q3 + 1.5 * IQR

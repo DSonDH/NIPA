@@ -39,8 +39,8 @@ if __name__ == "__main__":
     lat_range = (33.8, 34.8)
     lon_range = (125.5, 127.5)
 
-    #FIXME: debug용
-    dates_str = ["20190111"]
+    # FIXME: debug용
+    # dates_str = ["20190105"]
 
     if not os.path.exists("./data/dict_chla_merged.pkl"):
         # 모든 데이터 매번 읽을수는 없으므로, 읽괄 읽고 ROI선택하고 QC해서 저장해놓기
@@ -64,24 +64,23 @@ if __name__ == "__main__":
             lat_tmp, lon_tmp, chla = load_data(target_file)
             if date == dates_str[0]:
                 # FIXME hardcoding. crop하는 함수에서도 하드코딩함
-                lat_rough_crop = lat_tmp[3800:4500, 3400:4400]
-                lon_rough_crop = lon_tmp[3800:4500, 3400:4400]
+                lat_rough_crop = lat_tmp[3839:4169, 3532:4251]
+                lon_rough_crop = lon_tmp[3839:4169, 3532:4251]
                 joblib.dump(lat_rough_crop, "./data/lat_rough_crop.pkl")
                 joblib.dump(lon_rough_crop, "./data/lon_rough_crop.pkl")
 
             lat_tmp, lon_tmp, chla, msg = crop_by_masking_remove_outliers(
-                lat_tmp, lon_tmp, chla, lat_range, lon_range
+                lat_tmp, lon_tmp, chla, lat_range, lon_range, date=date
             )
 
-
+            # FIXME: removeit
+            if msg is not None:
+                chla = np.full(lat_rough_crop.shape, np.nan)
 
             target_date = pd.to_datetime(date)
-            title = f'Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
-            fname = f"./outputs/{date}_chl_original.png"
+            title = f'Outlier Removed Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
+            fname = f"./outputs/{date}_chl_outlierRemoved.png"
             draw_img(lat_rough_crop, lon_rough_crop, chla, title, fname)
-
-
-
 
             if msg is not None:
                 print(f"Skipping {date} by {msg}.")
@@ -111,8 +110,8 @@ if __name__ == "__main__":
     # lon = joblib.load("./data/lon_rough_crop.pkl")
     # for idx, date in enumerate(dates_str):
     #     target_date = pd.to_datetime(date)
-    #     title = f'Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
-    #     fname = f"./outputs/{date}_chl_original.png"
+    #     title = f'Outlier Removed Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
+    #     fname = f"./outputs/{date}_chl_outlierRemoved.png"
     #     chla = (
     #         chla_whole[date]
     #         if chla_whole[date] is not None
