@@ -40,8 +40,7 @@ if __name__ == "__main__":
     lon_range = (125.5, 127.5)
 
     # FIXME: debug용
-    # dates_str = ["20190413"]
-
+    # dates_str = ["20190131"]
     if not os.path.exists("./data/dict_chla_merged.pkl"):
         # 모든 데이터 매번 읽을수는 없으므로, 읽괄 읽고 ROI선택하고 QC해서 저장해놓기
         dict_chla_merged = {k: None for k in dates_str}
