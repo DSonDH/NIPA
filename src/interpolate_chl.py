@@ -103,6 +103,7 @@ if __name__ == "__main__":
 
     # 시간보간 =================================================================
     if not os.path.exists("./data/chla_Tintp_roughArea.pkl"):
+        print("Time Interpolation starts !!!")
         chla_whole = joblib.load("./data/dict_chla_merged.pkl")
         lat_rough = joblib.load("./data/lat_rough_crop.pkl")
         lon_rough = joblib.load("./data/lon_rough_crop.pkl")
@@ -174,13 +175,13 @@ if __name__ == "__main__":
             f"% of existing values after Time-Intp.: {100 * num_nonan_aft / df_chla.size :.2f}%"
         )
 
-        chla_whole_new = np.full((len(dates_str), *lat_rough.shape), np.nan)
+        chla_3d_Tintp = np.full((len(dates_str), *lat_rough.shape), np.nan)
         for idx, date in enumerate(dates_str):
             if df_chla.loc[date].isna().all():
                 continue
-            chla_whole_new[idx][valid_mask] = df_chla.loc[date]
+            chla_3d_Tintp[idx][valid_mask] = df_chla.loc[date]
 
-        joblib.dump(chla_whole_new, "./data/chla_Tintp_roughArea.pkl")
+        joblib.dump(chla_3d_Tintp, "./data/chla_Tintp_roughArea.pkl")
     else:
         chla_3d_Tintp = joblib.load("./data/chla_Tintp_roughArea.pkl")
         lat_rough = joblib.load("./data/lat_rough_crop.pkl")
@@ -200,6 +201,7 @@ if __name__ == "__main__":
 
     # 클로로필 전용 격자 생성  ==================================================
     if not os.path.exists("./data/chla_grided.pkl"):
+        print("Grid matching starts !!!")
         # Create a grid spanning the lat_range and lon_range with the same interval
         lat_mesh, lon_mesh = np.meshgrid(lat_grid, lon_grid)
         lat_mesh = lat_mesh.T[::-1, :]
@@ -271,6 +273,7 @@ if __name__ == "__main__":
         chla_SpaceIntp_whole.append(chla_SpaceIntp)
     """
     if not os.path.exists("./data/chla_interp_finished.pkl"):
+        print("Spacial Interpolation starts !!!")
         pool = Pool(30)  # 20으로 했을 때 9시간 소요
 
         results = pool.map(
