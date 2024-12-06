@@ -299,46 +299,46 @@ def crop_by_masking_remove_outliers(
     return lat_crop_2d, lon_crop_2d, chla_boxFilterd, None
 
 
-def interpolate_time(target_chla_crop, chla_items: list):
-    """Interpolate missing data
-    과거 2일 중 하루라도 있고, 미래 2일 중 하루라도있으면 걔네로 보간!
-    """
-    assert len(chla_items) == 5, "the item should be pred2, pred1, target, next1, next2"
-    # Find indices where target data is NaN
-    nan_mask = np.isnan(target_chla_crop)
+# def interpolate_time(target_chla_crop, chla_items: list):
+#     """Interpolate missing data
+#     과거 2일 중 하루라도 있고, 미래 2일 중 하루라도있으면 걔네로 보간!
+#     """
+#     assert len(chla_items) == 5, "the item should be pred2, pred1, target, next1, next2"
+#     # Find indices where target data is NaN
+#     nan_mask = np.isnan(target_chla_crop)
 
-    # Combine data from -2, -1, +1, +2 days
-    combined_chla = np.array(
-        [
-            chla_items[0][nan_mask],
-            chla_items[1][nan_mask],
-            chla_items[2][nan_mask],
-            chla_items[3][nan_mask],
-        ]
-    )
+#     # Combine data from -2, -1, +1, +2 days
+#     combined_chla = np.array(
+#         [
+#             chla_items[0][nan_mask],
+#             chla_items[1][nan_mask],
+#             chla_items[2][nan_mask],
+#             chla_items[3][nan_mask],
+#         ]
+#     )
 
-    # Handle all-NaN slices
-    if np.all(np.isnan(combined_chla)):
-        target_chla_crop[nan_mask] = np.nan
-    else:
-        # Check the % of available non-NaN values for each pixel
-        valid_counts = np.count_nonzero(~np.isnan(combined_chla), axis=0)
+#     # Handle all-NaN slices
+#     if np.all(np.isnan(combined_chla)):
+#         target_chla_crop[nan_mask] = np.nan
+#     else:
+#         # Check the % of available non-NaN values for each pixel
+#         valid_counts = np.count_nonzero(~np.isnan(combined_chla), axis=0)
 
-        if np.any(valid_counts == 0):
-            # If all values are NaN for certain pixels, leave them as NaN
-            median_values = np.full(valid_counts.shape, np.nan)
-            mean_values = np.full(valid_counts.shape, np.nan)
-        else:
-            # Calculate median and mean
-            median_values = np.nanmedian(combined_chla, axis=0)
-            mean_values = np.nanmean(combined_chla, axis=0)
+#         if np.any(valid_counts == 0):
+#             # If all values are NaN for certain pixels, leave them as NaN
+#             median_values = np.full(valid_counts.shape, np.nan)
+#             mean_values = np.full(valid_counts.shape, np.nan)
+#         else:
+#             # Calculate median and mean
+#             median_values = np.nanmedian(combined_chla, axis=0)
+#             mean_values = np.nanmean(combined_chla, axis=0)
 
-        # If valid counts are 3 or more, use median, otherwise use mean
-        target_chla_crop[nan_mask] = np.where(
-            valid_counts >= 3, median_values, mean_values
-        )
+#         # If valid counts are 3 or more, use median, otherwise use mean
+#         target_chla_crop[nan_mask] = np.where(
+#             valid_counts >= 3, median_values, mean_values
+#         )
 
-    return target_chla_crop
+#     return target_chla_crop
 
 
 def interpolate_space(lat, lon, chla):

@@ -32,7 +32,7 @@ def process_interpolate_space(args):
 if __name__ == "__main__":
     os.makedirs("./outputs", exist_ok=True)
 
-    base_dir = "E:/chlp"
+    base_dir = "data/raw"
     date_range = pd.date_range(start="20190101", end="20231231")
     dates_str = date_range.strftime("%Y%m%d").tolist()
     kernel = np.ones((5, 5)) / 25  # 5x5 box filter
