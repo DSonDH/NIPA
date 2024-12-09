@@ -1,93 +1,47 @@
-from datetime import datetime, timedelta, timezone
-import os, glob
-import shutil
-import numpy as np
-from netCDF4 import Dataset
-import subprocess as sp
+# -*- coding: utf-8 -*-
+"""
+Created on Mon Dec  9 14:46:13 2024
 
-# path_fd = os.path.dirname(os.path.realpath(__file__)) + "/"
-path_fd = "/home/sdh/NIPA/"
+@author: heejun
+"""
 
-sensor = "MODIS"  # VIIRS,MODIS,OLCI
-prod = "Kd_490"  # par, Kd_490, poc
+import os
+import requests
+import pandas as pd
 
+sensor = "MODIS"  # VIIRS,MODIS
+prod = "par"  # par, Kd_490, poc
 
-def date_range(start, end):
-    start = datetime.strptime(start, "%Y%m%d")
-    end = datetime.strptime(end, "%Y%m%d")
-    dates = [
-        (start + timedelta(days=ai)).strftime("%Y%m%d")
-        for ai in range((end - start).days + 1)
-    ]
-    return dates
+start_dt = "20190101"
+end_dt = "20231231"
 
+user = "gmlwns131"
+password = "UST21@heejun@"
 
-day_list = date_range("20190101", "20231231")  # product day (start, end)
+prod_dict = {"Kd_490": "KD", "par": "PAR", "poc": "POC"}
 
-for date in day_list:
-    date = datetime.strptime(date, "%Y%m%d").strftime("%Y-%m-%d")
-    # path_out='//192.168.10.11/samba/'+sensor+'/'+date[0:4]+'/'+date[5:7]+'/'+date[8:10]+'/'
-    path_out = f"data/test/{sensor}/{prod}/{date[0:4]}/"
+dt_list = pd.date_range(start_dt, end_dt, freq="1d")
 
-    os.makedirs(path_out, exist_ok=True)
-    if sensor == "VIIRS":
-        os.system(
-            'wget -q --post-data="results_as_file=1&sensor_id=14&dtid=1007&sdate={sdate}&edate={edate}&subType=1&prod_id={product}&resolution_id=4km&period=DAY&addurl=1&results_as_file=1&search=*.4km.nc" -O - https://oceandata.sci.gsfc.nasa.gov/api/file_search --output-document=down_list.txt'.format(
-                sdate=date, edate=date, product=prod
-            )
-        )
-    elif sensor == "MODIS":
-        os.system(
-            'wget -q --post-data="results_as_file=1&sensor_id=7&dtid=1043&sdate={sdate}&edate={edate}&subType=1&prod_id={product}&resolution_id=4km&period=DAY&addurl=1&results_as_file=1&search=*.4km.nc" -O - https://oceandata.sci.gsfc.nasa.gov/api/file_search --output-document=down_list.txt'.format(
-                sdate=date, edate=date, product=prod
-            )
-        )
-        os.system
-    elif sensor == "OLCI":
-        os.system(
-            'wget -q --post-data="results_as_file=1&sensor_id=29&dtid=1271&sdate={sdate}&edate={edate}&subType=1&prod_id={product}&resolution_id=4km&period=DAY&addurl=1&results_as_file=1&search=*.4km.nc" -O - https://oceandata.sci.gsfc.nasa.gov/api/file_search --output-document=down_list1.txt'.format(
-                sdate=date, edate=date, product=prod
-            )
-        )
-        os.system(
-            'wget -q --post-data="results_as_file=1&sensor_id=36&dtid=1471&sdate={sdate}&edate={edate}&subType=1&prod_id={product}&resolution_id=4km&period=DAY&addurl=1&results_as_file=1&search=*.4km.nc" -O - https://oceandata.sci.gsfc.nasa.gov/api/file_search --output-document=down_list2.txt'.format(
-                sdate=date, edate=date, product=prod
-            )
-        )
+for cnt_dt in dt_list:
 
-    # down_list
-    text_list = glob.glob("down_list*.txt")
-    domain = []
-    for tfnm in text_list:
-        f = open(tfnm, "r+")
-        lines = f.readlines()
-        for line in lines:
-            split = line.split("/")[-1]
-            split_2 = split.split(".")[1]
-            domain.append(line)
-        f.close()
-        os.remove(tfnm)
+    if sensor == "MODIS":
+        url = f'https://oceandata.sci.gsfc.nasa.gov/getfile/AQUA_MODIS.{cnt_dt.strftime("%Y%m%d")}.L3m.DAY.{prod_dict[prod]}.{prod}.4km.nc'
+    elif sensor == "VIIRS":
+        url = f'https://oceandata.sci.gsfc.nasa.gov/getfile/SNPP_VIIRS.{cnt_dt.strftime("%Y%m%d")}.L3m.DAY.{prod_dict[prod]}.{prod}.4km.nc'
 
-    # download file
-    for url in domain:
-        if os.path.isfile(path_out + url.split("/")[-1]):
-            print("Exist file - " + sensor + " : " + date)
-        else:
-            if sensor == "MODIS" and "ipar" in url:
-                pass
-            else:
-                os.system(
-                    "wget --user=MinGyeong --password=Min230205 --auth-no-challenge=on {}".format(
-                        url
-                    )
-                )
+    # 저장할 디렉토리와 파일 이름 설정
 
-    file_list = glob.glob("*" + date[0:4] + date[5:7] + date[8:10] + "*.nc")
-    for fnm in file_list:
-        shutil.move(path_fd + fnm, path_out + fnm)
+    output_directory = f"data/test/{prod}/{cnt_dt.year}"
+    os.makedirs(output_directory, exist_ok=True)
 
-# from netCDF4 import Dataset as NetCDFFile
-# ds = NetCDFFile("/home/sdh/NIPA/data/raw/sst/2019/20190101090000-JPL-L4_GHRSST-SSTfnd-MUR-GLOB-v02.0-fv04.1.nc")
-# lat = ds.variables["lat"][:]
-# lon = ds.variables["lon"][:]
-# chla = ds.variables["analysed_sst"][:]
+    output_file = url.split("/")[-1]
+    output_path = f"{output_directory}/{output_file}"
+
+    # HTTP 요청으로 파일 다운로드
+    response = requests.get(url, auth=(user, password))
+    if response.status_code == 200:
+        with open(output_path, "wb") as file:
+            file.write(response.content)
+        print(f"파일이 저장되었습니다: {output_path}")
+    else:
+        print(f"다운로드 실패: {response.status_code}")
