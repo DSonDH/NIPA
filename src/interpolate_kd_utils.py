@@ -22,9 +22,30 @@ def load_data(file_path):
     """Load latitude, longitude, and chlorophyll-a data from a NetCDF file."""
     enc = NetCDFFile(file_path, encoding="CP949")
 
-    if enc.variables == {}:
-        enc.close()
-        return None, None, None
+    enc.groups["level-3_binned_data"].dimensions
+    enc.groups["level-3_binned_data"].variables
+    enc.groups["level-3_binned_data"].variables.keys()
+    data = enc.groups["level-3_binned_data"].variables["Kd_490"][:]
+    data.shape
+    data[-1]  # Tuple(float, float) 형식인데 무슨 값인지 ... ?
+
+    # 
+
+    # 아래는 클로로필 예시
+    ds = NetCDFFile("/home/sdh/NIPA/data/raw/chlp/2019/03/UST21_L3_Merged-Chla-1D_20190301.nc")
+    lat = ds.variables["lat"][:]
+    lon = ds.variables["lon"][:]
+    chla = ds.variables["merged_daily_Chl"][:]
+
+    
+
+
+    enc.groups["processing_control"]
+    enc.groups["processing_control"].groups
+
+
+
+
 
     # 변수 읽기
     data = enc.variables["Kd_490"][:]

@@ -5,9 +5,10 @@ import numpy as np
 from netCDF4 import Dataset
 import subprocess as sp
 
-path_fd = os.path.dirname(os.path.realpath(__file__)) + "/"
+# path_fd = os.path.dirname(os.path.realpath(__file__)) + "/"
+path_fd = "/home/sdh/NIPA/"
 
-sensor = "VIIRS"  # VIIRS,MODIS,OLCI
+sensor = "MODIS"  # VIIRS,MODIS,OLCI
 prod = "Kd_490"  # par, Kd_490, poc
 
 
@@ -21,12 +22,12 @@ def date_range(start, end):
     return dates
 
 
-day_list = date_range("20120326", "20151231")  # product day (start, end)
+day_list = date_range("20190101", "20231231")  # product day (start, end)
 
 for date in day_list:
     date = datetime.strptime(date, "%Y%m%d").strftime("%Y-%m-%d")
     # path_out='//192.168.10.11/samba/'+sensor+'/'+date[0:4]+'/'+date[5:7]+'/'+date[8:10]+'/'
-    path_out = f"/home/heejun/share/data/{sensor}/{prod}/{date[0:4]}/"
+    path_out = f"data/test/{sensor}/{prod}/{date[0:4]}/"
 
     os.makedirs(path_out, exist_ok=True)
     if sensor == "VIIRS":
@@ -84,3 +85,9 @@ for date in day_list:
     file_list = glob.glob("*" + date[0:4] + date[5:7] + date[8:10] + "*.nc")
     for fnm in file_list:
         shutil.move(path_fd + fnm, path_out + fnm)
+
+# from netCDF4 import Dataset as NetCDFFile
+# ds = NetCDFFile("/home/sdh/NIPA/data/raw/sst/2019/20190101090000-JPL-L4_GHRSST-SSTfnd-MUR-GLOB-v02.0-fv04.1.nc")
+# lat = ds.variables["lat"][:]
+# lon = ds.variables["lon"][:]
+# chla = ds.variables["analysed_sst"][:]

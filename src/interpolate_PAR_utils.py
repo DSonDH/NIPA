@@ -23,9 +23,30 @@ def load_data(file_path):
     """Load latitude, longitude, and chlorophyll-a data from a NetCDF file."""
     enc = Dataset(file_path, encoding="CP949")
 
-    FIXME: 아래 이런식으로 자료 찾아서 불러와야함.
-    어디에 숨어있으려나 ...
-    if enc.groups["level-3_binned_data"]
+
+    enc.variables
+
+    enc
+    
+
+    enc.groups["level-3_binned_data"].dimensions
+    enc.groups["level-3_binned_data"].variables
+    enc.groups["level-3_binned_data"].variables.keys()
+    par = enc.groups["level-3_binned_data"].variables["par"][:]
+
+
+
+    enc.groups["processing_control"]
+    enc.groups["processing_control"].groups
+
+
+
+
+
+
+
+
+
 
     # 변수 읽기
     par = enc.variables["par"][:]
