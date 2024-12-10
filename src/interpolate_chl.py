@@ -63,8 +63,8 @@ if __name__ == "__main__":
                 # FIXME hardcoding. crop하는 함수에서도 하드코딩함
                 lat_rough_crop = lat_tmp[3839:4169, 3532:4251]
                 lon_rough_crop = lon_tmp[3839:4169, 3532:4251]
-                joblib.dump(lat_rough_crop, "./data/lat_rough_crop.pkl")
-                joblib.dump(lon_rough_crop, "./data/lon_rough_crop.pkl")
+                joblib.dump(lat_rough_crop, "./data/chla_lat_rough_crop.pkl")
+                joblib.dump(lon_rough_crop, "./data/chla_lon_rough_crop.pkl")
 
             lat_tmp, lon_tmp, chla, msg = crop_by_masking_remove_outliers(
                 lat_tmp, lon_tmp, chla, lat_range, lon_range, date=date
@@ -87,8 +87,8 @@ if __name__ == "__main__":
 
     # # crop, outlier 제거한 이미지 저장
     # chla_whole = joblib.load("./data/dict_chla_merged.pkl")
-    # lat_rough = joblib.load("./data/lat_rough_crop.pkl")
-    # lon_rough = joblib.load("./data/lon_rough_crop.pkl")
+    # lat_rough = joblib.load("./data/chla_lat_rough_crop.pkl")
+    # lon_rough = joblib.load("./data/chla_lon_rough_crop.pkl")
     # for idx, date in enumerate(dates_str):
     #     target_date = pd.to_datetime(date)
     #     title = f'Outlier Removed Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
@@ -104,15 +104,15 @@ if __name__ == "__main__":
     if not os.path.exists("./data/chla_Tintp_roughArea.pkl"):
         print("Time Interpolation starts !!!")
         chla_whole = joblib.load("./data/dict_chla_merged.pkl")
-        lat_rough = joblib.load("./data/lat_rough_crop.pkl")
-        lon_rough = joblib.load("./data/lon_rough_crop.pkl")
+        lat_rough = joblib.load("./data/chla_lat_rough_crop.pkl")
+        lon_rough = joblib.load("./data/chla_lon_rough_crop.pkl")
 
         assert len(chla_whole) == len(dates_str), "불러온 데이터의 개수가 맞지 않음"
 
         # step1 임의로 자른것 내에서 유효한 lat,lon을 추출
         valid_mask = ~np.isnan(lat_rough) & ~np.isnan(lon_rough)
         lat_roi = lat_rough[valid_mask]
-        lon_roi = lon_rough[valid_mask]
+        lon_roi = lon_rough[valid_mask]  # 2d에서 1d로 바뀜
 
         df_chla = pd.DataFrame(
             index=pd.to_datetime(dates_str), columns=np.arange(lat_roi.size)
@@ -183,8 +183,8 @@ if __name__ == "__main__":
         joblib.dump(chla_3d_Tintp, "./data/chla_Tintp_roughArea.pkl")
     else:
         chla_3d_Tintp = joblib.load("./data/chla_Tintp_roughArea.pkl")
-        lat_rough = joblib.load("./data/lat_rough_crop.pkl")
-        lon_rough = joblib.load("./data/lon_rough_crop.pkl")
+        lat_rough = joblib.load("./data/chla_lat_rough_crop.pkl")
+        lon_rough = joblib.load("./data/chla_lon_rough_crop.pkl")
 
     # crop, outlier 제거, 시간보간한 이미지 저장
     for idx, date in enumerate(dates_str):

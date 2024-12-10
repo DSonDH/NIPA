@@ -22,111 +22,62 @@ def load_data(file_path):
     """Load latitude, longitude, and chlorophyll-a data from a NetCDF file."""
     enc = NetCDFFile(file_path, encoding="CP949")
 
-    enc.groups["level-3_binned_data"].dimensions
-    enc.groups["level-3_binned_data"].variables
-    enc.groups["level-3_binned_data"].variables.keys()
-    data = enc.groups["level-3_binned_data"].variables["Kd_490"][:]
-    data.shape
-    data[-1]  # Tuple(float, float) 형식인데 무슨 값인지 ... ?
-
-    # 
-
-    # 아래는 클로로필 예시
-    ds = NetCDFFile("/home/sdh/NIPA/data/raw/chlp/2019/03/UST21_L3_Merged-Chla-1D_20190301.nc")
-    lat = ds.variables["lat"][:]
-    lon = ds.variables["lon"][:]
-    chla = ds.variables["merged_daily_Chl"][:]
-
-    
-
-
-    enc.groups["processing_control"]
-    enc.groups["processing_control"].groups
-
-
-
-
-
-    # 변수 읽기
     data = enc.variables["Kd_490"][:]
     lon = enc.variables["lon"][:].data
     lat = enc.variables["lat"][:].data
     enc.close()
 
+    # 마스크된 부분 날리기
+    data = np.where(data.mask, np.nan, data)
+    data = np.where(data == -32767, np.nan, data)
+
     return lat, lon, data
 
 
-def get_date_from_filename(filename):
-    """Extract date from the filename."""
-    base = os.path.basename(filename)
-    date_str = base.split("_")[-1].split(".")[0]
-    return datetime.strptime(date_str, "%Y%m%d")
+# 1) 전체 영역
+def draw_and_save_entire_area(
+    date: str,
+    lat: np.ndarray,
+    lon: np.ndarray,
+    data: np.ndarray,
+    figure_save_dir: str = "./figure",
+    img_name: str = "img.png",
+):
+    if os.path.exists(f"{figure_save_dir}/KD490/{img_name}"):
+        return
 
+    plt.figure(figsize=(20, 15))
+    plt.title(f"GOCI KD490 ({date})")
+    m = Basemap()
+    m.drawcoastlines()
+    m.drawcountries()
+    m.fillcontinents(color="lightgray")
+    m.drawmapboundary()
 
-def find_adjacent_dates(file_list, target_date):
-    """Find the closest dates before and after the target date."""
-    dates = sorted([get_date_from_filename(f) for f in file_list])
-    prev_date, next_date = None, None
+    parallels = np.arange(-80.0, 80.0, 20)
+    m.drawparallels(parallels, labels=[1, 0, 0, 0], linewidth=0.1)
+    meridians = np.arange(-180.0, 180.0, 40)
+    m.drawmeridians(meridians, labels=[True, False, False, True], linewidth=0.1)
 
-    for date in dates:
-        if date < target_date:
-            prev_date = date
-        elif date > target_date and next_date is None:
-            next_date = date
-        if prev_date and next_date:
-            break
-    return prev_date, next_date
+    lon_grid, lat_grid = np.meshgrid(lon, lat)
+    x, y = m(lon_grid, lat_grid)
 
+    norm = LogNorm(vmin=0.01, vmax=5)
+    pcm = m.pcolormesh(x, y, data, cmap="jet", norm=norm)
 
-def draw_img(lat, lon, chla, title: str = "", fname: str = "img.png") -> None:
-    """png 이미지 저장"""
-    plt.ioff()
-    plt.figure(figsize=(10, 8))
-    plt.title(title)
-    map = Basemap(
-        projection="merc",
-        llcrnrlat=np.nanmin(lat),
-        urcrnrlat=np.nanmax(lat),
-        llcrnrlon=np.nanmin(lon),
-        urcrnrlon=np.nanmax(lon),
-        resolution="h",
-    )
-    map.drawcoastlines()
-    map.drawcountries()
-    map.fillcontinents(color="lightgray")
-
-    # 위경도 표시
-    parallels = np.arange(-80.0, 80.0, 5)
-    map.drawparallels(parallels, labels=[1, 0, 0, 0], linewidth=0.1)
-    meridians = np.arange(-180.0, 180.0, 5)
-    map.drawmeridians(meridians, labels=[True, False, False, True], linewidth=0.1)
-
-    x, y = map(lon, lat)
-
-    # norm = basemap_cmap_norm(vmax=20)
-    # pcm = map.pcolormesh(x, y, chla, cmap="jet", norm=norm)
-    # basemap_colorbar(pcm, applyNorm=True, label="Chl-a $(mg/m^3)$")
-
-    norm = LogNorm(vmin=0.01, vmax=15.1)
-    pcm = map.pcolormesh(x, y, chla, cmap="jet", norm=norm)
     ax = plt.gca()
     divider = make_axes_locatable(ax)
     cax = divider.append_axes("right", size="5%", pad=0.05)
     cb = plt.colorbar(
-        pcm,
-        cax=cax,
-        label="Chl-a $(mg/m^3)$",
-        ticks=[0.01, 0.1, 1, 5, 10, 15],
-        format="%.1f",
+        pcm, cax=cax, label="Kd490 $(m^(-1))$", ticks=[0.01, 0.1, 1, 5], format="%.0f"
     )
 
     plt.tight_layout()
-    plt.savefig(fname)
+    plt.savefig(f"{figure_save_dir}/KD490/{img_name}", bbox_inches="tight")
     plt.close()
-    del map
 
 
-def speckle_removal(chla):
+def speckle_removal(kd490):
     """
     스펙클 필터링 함수
     chla: 2D ndarray
@@ -141,8 +92,8 @@ def speckle_removal(chla):
         warnings.simplefilter("ignore", category=RuntimeWarning)
 
         # window size 설정
-        window_size = (33, 33)  # (3, 3)  # FIXME
-        sub_window_size = (29, 29)  # (1, 1) FIXME
+        window_size = (5, 5)  # (3, 3)  # FIXME
+        sub_window_size = (1, 1)  # (1, 1) FIXME
         # 밑에서 org_image를 빼는거 말고, 얘도 3x3 window의 평균으로 계산하면
         # 영역에 대해서 speckle검사하는거 같은데... 아래 수식 고쳐보기
 
@@ -150,10 +101,10 @@ def speckle_removal(chla):
         pad_size_small = (sub_window_size[0] // 2, sub_window_size[1] // 2)
         threshold = 0.1  # 0.1 FIXME 이거 조절하면 낮은 값의 클로로필도 사라짐
 
-        org_image = chla.copy()
+        org_image = kd490.copy()
 
         # 앞뒤 패딩추가
-        chla_small = np.pad(chla, pad_size_small, "constant", constant_values=np.nan)
+        chla_small = np.pad(kd490, pad_size_small, "constant", constant_values=np.nan)
         chla_big = np.pad(
             chla_small,
             (pad_size[0] - pad_size_small[0], pad_size[1] - pad_size_small[1]),
@@ -211,162 +162,170 @@ def speckle_removal(chla):
     return filtered_image
 
 
+def get_date_from_filename(filename):
+    """Extract date from the filename."""
+    base = os.path.basename(filename)
+    date_str = base.split("_")[-1].split(".")[0]
+    return datetime.strptime(date_str, "%Y%m%d")
+
+
+def find_adjacent_dates(file_list, target_date):
+    """Find the closest dates before and after the target date."""
+    dates = sorted([get_date_from_filename(f) for f in file_list])
+    prev_date, next_date = None, None
+
+    for date in dates:
+        if date < target_date:
+            prev_date = date
+        elif date > target_date and next_date is None:
+            next_date = date
+        if prev_date and next_date:
+            break
+    return prev_date, next_date
+
+
+def draw_img(lat, lon, chla, title: str = "", fname: str = "img.png") -> None:
+    """png 이미지 저장"""
+    lat2 = np.stack([lat] * len(lon), axis=1)
+    lon2 = np.stack([lon] * len(lat), axis=0)
+
+    plt.ioff()
+    plt.figure(figsize=(10, 8))
+    plt.title(title)
+    map = Basemap(
+        projection="merc",
+        llcrnrlat=np.nanmin(lat2),
+        urcrnrlat=np.nanmax(lat2),
+        llcrnrlon=np.nanmin(lon2),
+        urcrnrlon=np.nanmax(lon2),
+        resolution="h",
+    )
+    map.drawcoastlines()
+    map.drawcountries()
+    map.fillcontinents(color="lightgray")
+
+    # 위경도 표시
+    parallels = np.arange(-80.0, 80.0, 5)
+    map.drawparallels(parallels, labels=[1, 0, 0, 0], linewidth=0.1)
+    meridians = np.arange(-180.0, 180.0, 5)
+    map.drawmeridians(meridians, labels=[True, False, False, True], linewidth=0.1)
+
+    x, y = map(lon2, lat2)
+
+    # norm = basemap_cmap_norm(vmax=20)
+    # pcm = map.pcolormesh(x, y, chla, cmap="jet", norm=norm)
+    # basemap_colorbar(pcm, applyNorm=True, label="KD490 $(mg/m^3)$")
+
+    norm = LogNorm(vmin=0.01, vmax=15.1)
+    pcm = map.pcolormesh(x, y, chla, cmap="jet", norm=norm)
+    ax = plt.gca()
+    divider = make_axes_locatable(ax)
+    cax = divider.append_axes("right", size="5%", pad=0.05)
+    cb = plt.colorbar(
+        pcm,
+        cax=cax,
+        label="KD490 $(mg/m^3)$",
+        ticks=[0.01, 0.1, 1, 5, 10, 15],
+        format="%.1f",
+    )
+
+    plt.tight_layout()
+    plt.savefig(fname)
+    plt.close()
+    del map
+
+
 def crop_by_masking_remove_outliers(
-    data_lat, data_lon, chla, lat_range, lon_range, date=None
+    data_lat, data_lon, data, lat_range, lon_range, date=None
 ):
     """Crop the data to the specified latitude and longitude range.
     그냥 단순 x, y 인덱스로 자르는게 아님.
     왜나하면 위도(lon)의 같은 행에서도 값이 달라지고
     같은 경도(lat)의 같은 열에서도 값이 조금씩 달라지므로.
     """
-    # Draw lat, lon with matplotlib and save to jpg file
-    # plt.ioff()
-    # plt.figure(figsize=(10, 8))
-    # x = np.arange(lat.shape[0])
-    # y = np.arange(lat.shape[1])
-    # X, Y = np.meshgrid(y, x)
-    # Resample X, Y, lat, lon to 1/100 of their original size
-    # X = X[::100, ::100]
-    # Y = Y[::100, ::100]
-    # lat_sample = lat[::100, ::100]
-    # lon_sample = lon[::100, ::100]
+    mask_lat = data_lat >= lat_range[0]
+    mask_lat &= data_lat <= lat_range[1]
+    mask_lon = data_lon >= lon_range[0]
+    mask_lon &= data_lon <= lon_range[1]
+    mask_2d = np.logical_and(mask_lat[:, None], mask_lon)
 
-    # plt.ioff()
-    # plt.scatter(X.flatten(), Y.flatten(), c=lat_sample.flatten(), cmap='viridis', s=1)
-    # plt.colorbar(label='Latitude')
-    # plt.savefig('lat_points.jpg')
-    # plt.close()
+    mask_lat_indices = np.where(mask_lat)
+    mask_lon_indices = np.where(mask_lon)
+    mask_2d_indices = np.where(mask_2d)
 
-    # plt.ioff()
-    # plt.scatter(X.flatten(), Y.flatten(), c=lon_sample.flatten(), cmap='viridis', s=1)
-    # plt.colorbar(label='Longitude')
-    # plt.savefig('lon_points.jpg')
-    # plt.close()
-
-    # crop initial area
-
-    # get tmp index boundary
-
-    # if tmp index boundary do not contain lat_range, lon_range, expand initral area
-
-    mask = data_lon >= lon_range[0]
-    mask &= data_lon <= lon_range[1]
-    mask &= data_lat >= lat_range[0]
-    mask &= data_lat <= lat_range[1]
-    mask_indices = np.where(mask)
-
-    if mask.sum() == 0:
+    if mask_lat.sum() == 0 and mask_lon.sum() == 0:
         return None, None, None, "CroppedAreaAllNaN"
 
     # roi 만족하는 것들에서 rough crop을 계산하는게 정확한듯
-    lat_mask = data_lat[mask].data
-    lon_mask = data_lon[mask].data
-    chla_mask = chla[mask].data
+    lat_mask = data_lat[mask_lat]
+    lon_mask = data_lon[mask_lon]
+    data_mask = data[mask_2d]
 
     # reshape to 2D
+    # 원래 matrix에서 roi에 해당하지 않으면 모두 nan처리한 거임
     lat_crop_2d = np.full(data_lat.shape, np.nan)
     lon_crop_2d = np.full(data_lon.shape, np.nan)
-    chla_crop_2d = np.full(chla.shape, np.nan)
+    data_crop_2d = np.full(data.shape, np.nan)
 
-    lat_crop_2d[mask_indices] = lat_mask
-    lon_crop_2d[mask_indices] = lon_mask
-    chla_crop_2d[mask_indices] = chla_mask
+    lat_crop_2d[mask_lat_indices] = lat_mask
+    lon_crop_2d[mask_lon_indices] = lon_mask
+    data_crop_2d[mask_2d_indices] = data_mask
 
     # 실제 roi 영역을 기준으로 rough crop
-    idx_lat_top = np.where((~np.isnan(lat_crop_2d)).any(axis=1))[0][0]
-    idx_lat_btm = np.where((~np.isnan(lat_crop_2d)).any(axis=1))[0][-1]
-    idx_lon_r = np.where((~np.isnan(lon_crop_2d)).any(axis=0))[0][-1]
-    idx_lon_l = np.where((~np.isnan(lon_crop_2d)).any(axis=0))[0][0]
+    # FIXME 격자가 커서 chla격자보다 작게 나올 수 있음 그래서 하나 더 추가해줌
+    margin = 1
+
+    idx_lat_top = np.where(~np.isnan(lat_crop_2d))[0][0] - margin
+    idx_lat_btm = np.where(~np.isnan(lat_crop_2d))[0][-1] + margin
+    idx_lon_r = np.where(~np.isnan(lon_crop_2d))[0][-1] + 2 * margin
+    idx_lon_l = np.where(~np.isnan(lon_crop_2d))[0][0] - 2 * margin
 
     cut_range = [(idx_lat_top, idx_lat_btm), (idx_lon_l, idx_lon_r)]
-    # [(3839, 4169), (3532, 4251)]
-    # 3940:4166, 3748:4217 이건 실제 masking전에 roi를 기준으로 한건데 뭔가 더 크게 잡혀서 안쓰려고 함.
-    # cut_range = [(3800, 4500), (3400, 4400)] 이건 내가 수동으로 잡은거.
-    lat_crop_2d = lat_crop_2d[
-        cut_range[0][0] : cut_range[0][1], cut_range[1][0] : cut_range[1][1]
-    ]
-    lon_crop_2d = lon_crop_2d[
-        cut_range[0][0] : cut_range[0][1], cut_range[1][0] : cut_range[1][1]
-    ]
-    chla_crop_2d = chla_crop_2d[
+    lat_crop_2d = lat_crop_2d[cut_range[0][0] : cut_range[0][1]]
+    lon_crop_2d = lon_crop_2d[cut_range[1][0] : cut_range[1][1]]
+    data_crop_2d = data_crop_2d[
         cut_range[0][0] : cut_range[0][1], cut_range[1][0] : cut_range[1][1]
     ]
 
     # save original cropped image (before removing outliers)
     target_date = pd.to_datetime(date)
-    title = f'Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
-    fname = f"./outputs/{date}_chl_original.png"
+    title = f'KD490 for {target_date.strftime("%Y-%m-%d")}'
+    fname = f"./outputs/satellite_image_processed/KD490/{date}_KD490_original.png"
     draw_img(
-        data_lat[3839:4169, 3532:4251],
-        data_lon[3839:4169, 3532:4251],
-        chla_crop_2d,
+        data_lat[cut_range[0][0] : cut_range[0][1]],
+        data_lon[cut_range[1][0] : cut_range[1][1]],
+        data_crop_2d,
         title,
         fname,
     )
 
     # remove outliers
-    chla_crop_2d[chla_crop_2d >= 15] = np.nan  # FIXME:
+    # data_crop_2d[data_crop_2d >= 15] = np.nan  # FIXME
 
     # IQR 기반 이상치 제거
-    Q1, Q3 = np.nanpercentile(chla_crop_2d, [25, 75])
+    Q1, Q3 = np.nanpercentile(data_crop_2d, [25, 75])
     IQR = Q3 - Q1
     l_bound = Q1 - 1.5 * IQR
     u_bound = Q3 + 1.5 * IQR
-    chla_crop_2d[(chla_crop_2d < l_bound) | (chla_crop_2d > u_bound)] = np.nan
-
-    if np.isnan(chla_crop_2d).sum() == chla_crop_2d.size:
-        # 모두 nan이 되었으므로 의미없는 샘플임.
-        return None, None, None, "CroppedAreaAllNaN"
+    data_crop_2d[(data_crop_2d < l_bound) | (data_crop_2d > u_bound)] = np.nan
 
     # remove speckle noise
-    chla_no_speckle = speckle_removal(chla_crop_2d)
+    kd490_no_speckle = speckle_removal(data_crop_2d)
 
     # 박스필터
-    chla_boxFilterd = generic_filter(chla_no_speckle, nanmean_filter, size=5)
+    data_boxFilterd = generic_filter(kd490_no_speckle, nanmean_filter, size=3)  # FIXME:
 
-    return lat_crop_2d, lon_crop_2d, chla_boxFilterd, None
-
-
-# def interpolate_time(target_chla_crop, chla_items: list):
-#     """Interpolate missing data
-#     과거 2일 중 하루라도 있고, 미래 2일 중 하루라도있으면 걔네로 보간!
-#     """
-#     assert len(chla_items) == 5, "the item should be pred2, pred1, target, next1, next2"
-#     # Find indices where target data is NaN
-#     nan_mask = np.isnan(target_chla_crop)
-
-#     # Combine data from -2, -1, +1, +2 days
-#     combined_chla = np.array(
-#         [
-#             chla_items[0][nan_mask],
-#             chla_items[1][nan_mask],
-#             chla_items[2][nan_mask],
-#             chla_items[3][nan_mask],
-#         ]
-#     )
-
-#     # Handle all-NaN slices
-#     if np.all(np.isnan(combined_chla)):
-#         target_chla_crop[nan_mask] = np.nan
-#     else:
-#         # Check the % of available non-NaN values for each pixel
-#         valid_counts = np.count_nonzero(~np.isnan(combined_chla), axis=0)
-
-#         if np.any(valid_counts == 0):
-#             # If all values are NaN for certain pixels, leave them as NaN
-#             median_values = np.full(valid_counts.shape, np.nan)
-#             mean_values = np.full(valid_counts.shape, np.nan)
-#         else:
-#             # Calculate median and mean
-#             median_values = np.nanmedian(combined_chla, axis=0)
-#             mean_values = np.nanmean(combined_chla, axis=0)
-
-#         # If valid counts are 3 or more, use median, otherwise use mean
-#         target_chla_crop[nan_mask] = np.where(
-#             valid_counts >= 3, median_values, mean_values
-#         )
-
-#     return target_chla_crop
+    # save output of step1
+    title = f'KD490 for {target_date.strftime("%Y-%m-%d")}'
+    fname = f"./outputs/satellite_image_processed/KD490/{date}_KD490_step1.png"
+    draw_img(
+        data_lat[cut_range[0][0] : cut_range[0][1]],
+        data_lon[cut_range[1][0] : cut_range[1][1]],
+        data_boxFilterd,
+        title,
+        fname,
+    )
+    return lat_crop_2d, lon_crop_2d, data_boxFilterd, None
 
 
 def interpolate_space(lat, lon, chla):
