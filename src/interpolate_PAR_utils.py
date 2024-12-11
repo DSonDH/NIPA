@@ -71,7 +71,7 @@ def draw_and_save_entire_area(
     cax = divider.append_axes("right", size="5%", pad=0.05)
     cb = plt.colorbar(pcm, cax=cax, label="PAR $(E/m^2/day)$")
     plt.tight_layout()
-    
+
     plt.savefig(f"{figure_save_dir}/PAR/{img_name}", bbox_inches="tight")
     plt.close()
 
@@ -159,7 +159,7 @@ def draw_img(lat, lon, data, title: str = "", fname: str = "img.png") -> None:
     x, y = map(lon2, lat2)
 
     # norm = LogNorm(vmin=0.01, vmax=70.0)  # FIXME:
-    pcm = map.pcolormesh(x, y, data, cmap="jet",vmin=0.01,  vmax=70)
+    pcm = map.pcolormesh(x, y, data, cmap="jet", vmin=0.01, vmax=70)
     ax = plt.gca()
     divider = make_axes_locatable(ax)
     cax = divider.append_axes("right", size="5%", pad=0.05)
@@ -251,25 +251,15 @@ def crop_by_masking_remove_outliers(
     # 박스필터
     data_boxFilterd = generic_filter(PAR_no_speckle, nanmean_filter, size=3)  # FIXME:
 
-    # save output of step1
-    title = f'PAR for {target_date.strftime("%Y-%m-%d")}'
-    fname = f"./outputs/satellite_image_processed/PAR/{date}_PAR_step1.png"
-    draw_img(
-        data_lat[cut_range[0][0] : cut_range[0][1]],
-        data_lon[cut_range[1][0] : cut_range[1][1]],
-        data_boxFilterd,
-        title,
-        fname,
-    )
     return lat_crop_2d, lon_crop_2d, data_boxFilterd, None
 
 
 def interpolate_space(lat, lon, data):
     """
-    Perform spatial interpolation on the given CHLA data.
+    Perform spatial interpolation on the given data.
     lat: 1d ndarray (grid에 맞춰진 latitudes)
     lon: 1d ndarray (grid에 맞춰진 longitudes)
-    chla: 2d ndarray (lat x lon)
+    data: 2d ndarray (lat x lon)
     """
     assert lat.ndim == 1, "lat should be 1D array!"
     assert lon.ndim == 1, "lon should be 1D array!"
@@ -281,28 +271,46 @@ def interpolate_space(lat, lon, data):
 
     # Perform local interpolation for each NaN point : 약 60초 소요
     nan_indices = np.argwhere(np.isnan(data))
-    chla_new = data.copy()
-    for idx_lat, idx_lon in nan_indices:
-        if np.isnan(data[idx_lat, idx_lon]):
 
-            # matrix boundary에 따른 범위 설정
-            lat_min = max(0, idx_lat - local_radius)
-            lat_max = min(lat.size - 1, idx_lat + local_radius)
-            lon_min = max(0, idx_lon - local_radius)
-            lon_max = min(lon.size - 1, idx_lon + local_radius)
+    data_new = data.copy()
 
-            local_mask = (
-                (lat_grid >= lat[lat_min])
-                & (lat_grid <= lat[lat_max])
-                & (lon_grid >= lon[lon_min])
-                & (lon_grid <= lon[lon_max])
-            )
-            local_data = data[local_mask]
+    if len(nan_indices) >= data.size // 2:
+        # Nan 넓은 구역을 제외하고 싶지만
+        # 해당 알고리즘을 섬세하게 구현할 시간이 없으므로 일단 패스
+        noNan_indices = np.argwhere(~np.isnan(data))
+        indices_lat_noNan = noNan_indices[:, 0]
+        indices_lon_noNan = noNan_indices[:, 1]
+        data_new = griddata(
+            (lon[indices_lon_noNan], lat[indices_lat_noNan]),
+            data[indices_lat_noNan, indices_lon_noNan],
+            (lon_grid, lat_grid),
+            method="linear",
+        )
 
-            if np.isnan(local_data).sum() == local_data.size:
-                continue
+    else:
+        target_indices = nan_indices
 
-            chla_new[idx_lat, idx_lon] = np.nanmean(local_data)
+        for idx_lat, idx_lon in target_indices:
+            if np.isnan(data[idx_lat, idx_lon]):
+
+                # matrix boundary에 따른 범위 설정
+                lat_min = max(0, idx_lat - local_radius)
+                lat_max = min(lat.size - 1, idx_lat + local_radius)
+                lon_min = max(0, idx_lon - local_radius)
+                lon_max = min(lon.size - 1, idx_lon + local_radius)
+
+                local_mask = (
+                    (lat_grid >= lat[lat_min])
+                    & (lat_grid <= lat[lat_max])
+                    & (lon_grid >= lon[lon_min])
+                    & (lon_grid <= lon[lon_max])
+                )
+                local_data = data[local_mask]
+
+                if np.isnan(local_data).sum() == local_data.size:
+                    continue
+
+                data_new[idx_lat, idx_lon] = np.nanmean(local_data)
 
     # 설계노트: 이걸 판단하는거는 torch dataloader에서 해도 늦지 않음.
     # 여기서 설레발 쳐봤자 나중에 고도화 할 때 또 엎어야할지도 모름.
@@ -311,7 +319,7 @@ def interpolate_space(lat, lon, data):
     #     print("Data points are less than 40% !!!")
     #     flag = False
 
-    return chla_new
+    return data_new
 
 
 def save_crop_data_to_netcdf(target_file, output_file, lat_crop, lon_crop, data_crop):
