@@ -5,6 +5,7 @@ from os import listdir
 import os
 import matplotlib
 from utils.data_loader import create_dt_range, read_modis
+from utils.data_preprocessing import speckle_removal, interpolate_2d
 
 if __name__ == "__main__":
 

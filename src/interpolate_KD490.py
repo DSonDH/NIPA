@@ -49,6 +49,9 @@ if __name__ == "__main__":
         # 모든 데이터 매번 읽을수는 없으므로, 읽괄 읽고 ROI선택하고 QC해서 저장해놓기
         dict_KD490_merged = {k: None for k in dates_str}
         for date in dates_str:
+            if os.path.exists(f"./outputs/satellite_image_processed/KD490/{date}_KD490_step1.png"):
+                continue
+
             print(f"\n\n Processing {date}...")
 
             flag = ""
@@ -169,8 +172,8 @@ if __name__ == "__main__":
             if df_KD490.loc[date].isna().all():
                 continue
             kd490_3d_Tintp[idx] = df_KD490.loc[date]
-
         joblib.dump(kd490_3d_Tintp, "./data/kd490_Tintp_roughArea.pkl")
+
     else:
         kd490_3d_Tintp = joblib.load("./data/kd490_Tintp_roughArea.pkl")
         lat_rough = joblib.load("./data/KD490_lat_rough_crop.pkl")

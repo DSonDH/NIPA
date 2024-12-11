@@ -20,7 +20,10 @@ from utils_khj.step0_0_check_data_chl import basemap_cmap_norm, basemap_colorbar
 
 def load_data(file_path):
     """Load latitude, longitude, and chlorophyll-a data from a NetCDF file."""
-    enc = NetCDFFile(file_path, encoding="CP949")
+    try:
+        enc = NetCDFFile(file_path, encoding="CP949")
+    except:
+        return None, None, None
 
     data = enc.variables["Kd_490"][:]
     lon = enc.variables["lon"][:].data
@@ -77,87 +80,34 @@ def draw_and_save_entire_area(
     plt.close()
 
 
-def speckle_removal(kd490):
+def speckle_removal(data):
     """
     스펙클 필터링 함수
-    chla: 2D ndarray
-
     아래의 논문을 참조하여 스펙클 제거 함수 생성
     https://www.tandfonline.com/doi/full/10.1080/01431161.2018.1552818
     함수식: (std9/mean9)-(std8-mean8) > 0.1 => speckle이므로 제거
     """
-    import warnings
-
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", category=RuntimeWarning)
-
-        # window size 설정
-        window_size = (5, 5)  # (3, 3)  # FIXME
-        sub_window_size = (1, 1)  # (1, 1) FIXME
-        # 밑에서 org_image를 빼는거 말고, 얘도 3x3 window의 평균으로 계산하면
-        # 영역에 대해서 speckle검사하는거 같은데... 아래 수식 고쳐보기
-
-        pad_size = (window_size[0] // 2, window_size[1] // 2)
-        pad_size_small = (sub_window_size[0] // 2, sub_window_size[1] // 2)
-        threshold = 0.1  # 0.1 FIXME 이거 조절하면 낮은 값의 클로로필도 사라짐
-
-        org_image = kd490.copy()
-
-        # 앞뒤 패딩추가
-        chla_small = np.pad(kd490, pad_size_small, "constant", constant_values=np.nan)
-        chla_big = np.pad(
-            chla_small,
-            (pad_size[0] - pad_size_small[0], pad_size[1] - pad_size_small[1]),
-            "constant",
-            constant_values=np.nan,
-        )
-
-        # FIXME nan도 계산에 포함하려고 하는 코드
-        chla_small[np.isnan(chla_small)] = -1.0
-        chla_big[np.isnan(chla_big)] = -1.0
-        # FIXME:TODO: 아래서 원본으로 덮어쓰면서 추가조건하에 nan을 추가하는것이므로,
-        # nan 마스킹을 따로해줄 필요는 없음
-
-        # window 벡터 생성
-        sub_window = np.lib.stride_tricks.sliding_window_view(
-            chla_small, sub_window_size
-        )
-        window = np.lib.stride_tricks.sliding_window_view(chla_big, window_size)
-
-        assert np.isnan(sub_window).sum() != window.size, "window에 nan밖에 없음"
-        assert np.isnan(window).sum() != window.size, "window에 nan밖에 없음"
-
-        # mean9, std9, mean8, std8 생성
-        mean_big = np.nanmean(window, axis=(2, 3))
-        std_big = np.nanstd(window, axis=(2, 3))
-
-        # big area에서 small area를 뺀영역에서의 통계값을 추출하여 speckle 판단
-        mean_small = (
-            np.nansum(window, axis=(2, 3)) - np.nansum(sub_window, axis=(2, 3))
-        ) / (np.sum(~np.isnan(window), axis=(2, 3)) - 1)
-        dummy = (
-            (np.nansum(window**2, axis=(2, 3)) - np.nansum(sub_window**2, axis=(2, 3)))
+    org_image = data
+    # 앞뒤 패딩추가
+    data = np.pad(data, (1, 1), "constant", constant_values=-9999)
+    data = np.where(data == -9999, np.nan, data)
+    # window 벡터 생성
+    window = np.lib.stride_tricks.sliding_window_view(data, (3, 3))
+    # mean9,std9,mean8,std8 생성
+    mean9 = np.nanmean(window, axis=(2, 3))
+    std9 = np.nanstd(window, axis=(2, 3))
+    mean8 = (np.nansum(window, axis=(2, 3)) - org_image) / (
+        np.sum(~np.isnan(window), axis=(2, 3)) - 1
+    )
+    std8 = np.sqrt(
+        (
+            (np.nansum(window**2, axis=(2, 3)) - org_image**2)
             / (np.sum(~np.isnan(window), axis=(2, 3)) - 1)
-        ) - mean_small**2
-        dummy = np.where(dummy < 0, np.nan, dummy)
-        std_small = np.sqrt(dummy)
-
-        # mean8 = (np.nansum(window, axis=(2, 3)) - org_image) / (
-        #     np.sum(~np.isnan(window), axis=(2, 3)) - 1
-        # )
-        # dummy = (
-        #     (np.nansum(window**2, axis=(2, 3)) - org_image**2)
-        #     / (np.sum(~np.isnan(window), axis=(2, 3)) - 1)
-        # ) - mean8**2
-        # dummy = np.where(dummy < 0, np.nan, dummy)
-        # std8 = np.sqrt(dummy)
-
-        # 연산하다가 nan이 나오면 해당 element는 nan으로 처리
-        filtered_image = np.where(
-            (std_big / mean_big) - (std_small / mean_small) > threshold,
-            np.nan,
-            org_image,
         )
+        - mean8**2
+    )
+    # std9/mean9 - std8/mean8 > 0.1
+    filtered_image = np.where((std9 / mean9) - (std8 / mean8) > 0.1, np.nan, org_image)
 
     return filtered_image
 

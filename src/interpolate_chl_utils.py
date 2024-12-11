@@ -277,7 +277,8 @@ def crop_by_masking_remove_outliers(
     )
 
     # remove outliers
-    chla_crop_2d[chla_crop_2d >= 15] = np.nan  # FIXME:
+    # TODO: 15가 아니라 20이 위성팀에서 제안한 값이라고 함
+    chla_crop_2d[chla_crop_2d >= 15] = np.nan  # FIXME: 
 
     # IQR 기반 이상치 제거
     Q1, Q3 = np.nanpercentile(chla_crop_2d, [25, 75])
