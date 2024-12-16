@@ -81,7 +81,7 @@ def draw_and_save_entire_area(
 
     x, y = m(lon, lat)
 
-    norm = basemap_cmap_norm(vmax=10)
+    norm = basemap_cmap_norm(vmax=20)
     pcm = m.pcolormesh(x, y, var, cmap="jet", norm=norm)
     basemap_colorbar(pcm, applyNorm=True, label="Chl-a $(mg/m^3)$")
     plt.tight_layout()

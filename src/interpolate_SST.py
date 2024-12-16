@@ -32,7 +32,7 @@ def process_interpolate_space(args):
 if __name__ == "__main__":
     os.makedirs("./outputs", exist_ok=True)
 
-    base_dir = "data/raw/sst"
+    base_dir = "data/raw/SST"
     date_range = pd.date_range(start="20190101", end="20231231")
     dates_str = date_range.strftime("%Y%m%d").tolist()
     kernel = np.ones((5, 5)) / 25  # 5x5 box filter
@@ -49,16 +49,16 @@ if __name__ == "__main__":
         # 모든 데이터 매번 읽을수는 없으므로, 읽괄 읽고 ROI선택하고 QC해서 저장해놓기
         dict_SST_merged = {k: None for k in dates_str}
         for date in dates_str:
-            if os.path.exists(f"./outputs/satellite_image_processed/KD490/{date}_KD490_step1.png"):
+            if os.path.exists(
+                f"./outputs/satellite_image_processed/SST/{date}_SST_step1.png"
+            ):
                 continue
-            
+
             print(f"\n\n Processing {date}...")
 
             flag = ""
             start_time = time.time()
-            target_file = (
-                f"{base_dir}/{date[:4]}/{date}090000-JPL-L4_GHRSST-SSTfnd-MUR-GLOB-v02.0-fv04.1.nc"
-            )
+            target_file = f"{base_dir}/{date[:4]}/{date}090000-JPL-L4_GHRSST-SSTfnd-MUR-GLOB-v02.0-fv04.1.nc"
 
             if not os.path.exists(target_file):
                 print(f"File {target_file} not found. Skipping to the next date.")
@@ -126,6 +126,13 @@ if __name__ == "__main__":
         df_SST = pd.DataFrame(
             index=pd.to_datetime(dates_str), columns=np.arange(lat_roi * lon_roi)
         )
+
+        from netCDF4 import Dataset as Netcdf4Data
+
+        test = Netcdf4Data(
+            "data/raw/SST/2019/20190102090000-JPL-L4_GHRSST-SSTfnd-MUR-GLOB-v02.0-fv04.1.nc"
+        )
+        test.variables["analysed_sst"]
 
         assert is_equivalent_time_interval(
             df_SST.index, pd.Timedelta("1D")
@@ -211,7 +218,7 @@ if __name__ == "__main__":
 
     if not os.path.exists("./data/SST_interp_finished.pkl"):
         print("Spacial Interpolation starts !!!")
-        pool = Pool(30)  # 20으로 했을 때 9시간 소요
+        pool = Pool(20)  # 20으로 했을 때 9시간 소요
 
         results = pool.map(
             process_interpolate_space,

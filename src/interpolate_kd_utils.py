@@ -241,6 +241,9 @@ def crop_by_masking_remove_outliers(
     target_date = pd.to_datetime(date)
     title = f'KD490 for {target_date.strftime("%Y-%m-%d")}'
     fname = f"./outputs/satellite_image_processed/KD490/{date}_KD490_original.png"
+    if not os.path.exists("./outputs/satellite_image_processed/KD490"):
+        os.makedirs("./outputs/satellite_image_processed/KD490")
+        
     draw_img(
         data_lat[cut_range[0][0] : cut_range[0][1]],
         data_lon[cut_range[1][0] : cut_range[1][1]],
@@ -334,55 +337,6 @@ def interpolate_space(lat, lon, chla):
     #     flag = False
 
     return chla_new
-
-
-def save_crop_data_to_netcdf(target_file, output_file, lat_crop, lon_crop, chla_crop):
-    """
-    Save the crop latitude, longitude, and chlorophyll-a data to a new NetCDF file.
-
-    Parameters:
-        target_file (str): Path to the original target NetCDF file.
-        output_file (str): Path to the output NetCDF file.
-        lat_crop (numpy array): Crop latitude data (2D array).
-        lon_crop (numpy array): Crop longitude data (2D array).
-        chla_crop (numpy array): Crop chlorophyll-a data (2D array).
-    """
-    # Open the target file to copy global attributes and dimensions
-    with Dataset(target_file, "r") as src:
-        # Create a new NetCDF file to save the crop data
-        with Dataset(output_file, "w", format="NETCDF4") as dst:
-            # Copy global attributes from the source file
-            for name in src.ncattrs():
-                dst.setncattr(name, src.getncattr(name))
-
-            # Define dimensions based on the crop data
-            dst.createDimension("lat", lat_crop.shape[0])
-            dst.createDimension("lon", lon_crop.shape[1])
-
-            # Create variables for lat, lon, and chlorophyll-a as 2D arrays
-            lat_var = dst.createVariable("lat", lat_crop.dtype, ("lat", "lon"))
-            lon_var = dst.createVariable("lon", lon_crop.dtype, ("lat", "lon"))
-            chla_var = dst.createVariable(
-                "merged_daily_Chl", chla_crop.dtype, ("lat", "lon"), zlib=True
-            )
-
-            # Copy variable attributes from the source file for latitude, longitude, and chlorophyll-a
-            if "lat" in src.variables:
-                for name in src.variables["lat"].ncattrs():
-                    lat_var.setncattr(name, src.variables["lat"].getncattr(name))
-            if "lon" in src.variables:
-                for name in src.variables["lon"].ncattrs():
-                    lon_var.setncattr(name, src.variables["lon"].getncattr(name))
-            if "merged_daily_Chl" in src.variables:
-                for name in src.variables["merged_daily_Chl"].ncattrs():
-                    chla_var.setncattr(
-                        name, src.variables["merged_daily_Chl"].getncattr(name)
-                    )
-
-            # Assign the crop data to the new variables
-            lat_var[:, :] = lat_crop
-            lon_var[:, :] = lon_crop
-            chla_var[:, :] = chla_crop
 
 
 def nanmean_filter(values):

@@ -7,10 +7,6 @@ import pandas as pd
 from mpl_toolkits.basemap import maskoceans
 
 # 결과 시각화 (원하는 경우)
-from mpl_toolkits.basemap import Basemap
-from matplotlib.colors import LogNorm
-from scipy.ndimage import generic_filter
-from pyproj import Proj, transform, crs
 from interpolate_kd_utils import (
     load_data,
     crop_by_masking_remove_outliers,
@@ -32,7 +28,7 @@ def process_interpolate_space(args):
 if __name__ == "__main__":
     os.makedirs("./outputs", exist_ok=True)
 
-    base_dir = "data/raw/Kd_490"
+    base_dir = "data/raw/KD490"
     date_range = pd.date_range(start="20190101", end="20231231")
     dates_str = date_range.strftime("%Y%m%d").tolist()
     kernel = np.ones((5, 5)) / 25  # 5x5 box filter
@@ -213,7 +209,7 @@ if __name__ == "__main__":
 
     if not os.path.exists("./data/kd490_interp_finished.pkl"):
         print("Spacial Interpolation starts !!!")
-        pool = Pool(30)  # 20으로 했을 때 9시간 소요
+        pool = Pool(20)  # 20으로 했을 때 9시간 소요
 
         results = pool.map(
             process_interpolate_space,

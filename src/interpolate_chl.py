@@ -4,18 +4,11 @@ import joblib
 import numpy as np
 import pandas as pd
 
-from mpl_toolkits.basemap import maskoceans
-
-# 결과 시각화 (원하는 경우)
-from mpl_toolkits.basemap import Basemap
-from matplotlib.colors import LogNorm
-from scipy.ndimage import generic_filter
-from pyproj import Proj, transform, crs
 from interpolate_chl_utils import (
     load_data,
+    draw_and_save_entire_area,
     crop_by_masking_remove_outliers,
     interpolate_space,
-    save_crop_data_to_netcdf,
     draw_img,
     is_equivalent_time_interval,
 )
@@ -32,7 +25,7 @@ def process_interpolate_space(args):
 if __name__ == "__main__":
     os.makedirs("./outputs", exist_ok=True)
 
-    base_dir = "data/raw"
+    base_dir = "data/raw/chla"
     date_range = pd.date_range(start="20190101", end="20231231")
     dates_str = date_range.strftime("%Y%m%d").tolist()
     kernel = np.ones((5, 5)) / 25  # 5x5 box filter
@@ -41,16 +34,25 @@ if __name__ == "__main__":
 
     # FIXME: debug용
     # dates_str = ["20190131"]
+
+    if not os.path.exists("outputs/satellite_image_processed/chla"):
+        os.makedirs("outputs/satellite_image_processed/chla")
+
     if not os.path.exists("./data/dict_chla_merged.pkl"):
         # 모든 데이터 매번 읽을수는 없으므로, 읽괄 읽고 ROI선택하고 QC해서 저장해놓기
         dict_chla_merged = {k: None for k in dates_str}
         for date in dates_str:
+            if os.path.exists(
+                f"./outputs/satellite_image_processed/chla/{date}_chla_step1.png"
+            ):
+                continue
+
             print(f"\n\n Processing {date}...")
 
             flag = ""
             start_time = time.time()
             target_file = (
-                rf"{base_dir}\{date[:4]}\{date[4:6]}\UST21_L3_Merged-Chla-1D_{date}.nc"
+                f"{base_dir}/{date[:4]}/{date[4:6]}/UST21_L3_Merged-Chla-1D_{date}.nc"
             )
 
             if not os.path.exists(target_file):
@@ -59,10 +61,27 @@ if __name__ == "__main__":
 
             # Crop data before temporal interpolation
             lat_tmp, lon_tmp, chla = load_data(target_file)
+
+            if chla is None:
+                print(f"Skipping {date} by no data.")
+                continue
+
             if date == dates_str[0]:
                 # FIXME hardcoding. crop하는 함수에서도 하드코딩함
-                lat_rough_crop = lat_tmp[3839:4169, 3532:4251]
-                lon_rough_crop = lon_tmp[3839:4169, 3532:4251]
+
+                draw_and_save_entire_area(
+                    date,
+                    lat_tmp,
+                    lon_tmp,
+                    chla,
+                    figure_save_dir="outputs/satellite_image_processed",
+                    img_name=f"{date}_chla_raw.png",
+                )
+
+                # TODO 이 숫자는 crop_by_masking_remove_outliers 함수에서 찾아야하는 값임
+                # [(1324, 1349), (7330, 7381)]
+                lat_rough_crop = lat_tmp[1324:1349]
+                lon_rough_crop = lon_tmp[7330:7381]
                 joblib.dump(lat_rough_crop, "./data/chla_lat_rough_crop.pkl")
                 joblib.dump(lon_rough_crop, "./data/chla_lon_rough_crop.pkl")
 
@@ -273,7 +292,7 @@ if __name__ == "__main__":
     """
     if not os.path.exists("./data/chla_interp_finished.pkl"):
         print("Spacial Interpolation starts !!!")
-        pool = Pool(30)  # 20으로 했을 때 9시간 소요
+        pool = Pool(20)  # 20으로 했을 때 9시간 소요
 
         results = pool.map(
             process_interpolate_space,

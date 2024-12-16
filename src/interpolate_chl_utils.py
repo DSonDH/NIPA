@@ -1,31 +1,106 @@
-import gc
 import os
-import time
-import joblib
 import numpy as np
-import numpy.ma as ma
 import pandas as pd
 import matplotlib.pyplot as plt
+import matplotlib.colors as colors
 
 from netCDF4 import Dataset
 from datetime import datetime, timedelta
-from scipy.interpolate import griddata
-from mpl_toolkits.basemap import Basemap, maskoceans
+from mpl_toolkits.basemap import Basemap
 from mpl_toolkits.axes_grid1 import make_axes_locatable
 from matplotlib.colors import LogNorm
+
 from scipy.ndimage import generic_filter
-from pyproj import Proj, transform, crs
-from utils_khj.step0_0_check_data_chl import basemap_cmap_norm, basemap_colorbar
 
 
 def load_data(file_path):
     """Load latitude, longitude, and chlorophyll-a data from a NetCDF file."""
-    ds = Dataset(file_path)
-    lat = ds.variables["lat"][:]
-    lon = ds.variables["lon"][:]
-    chla = ds.variables["merged_daily_Chl"][:]
-    ds.close()
+    try:
+        ds = Dataset(file_path)
+        lat = ds.variables["lat"][:]
+        lon = ds.variables["lon"][:]
+        chla = ds.variables["merged_daily_Chl"][:]
+        ds.close()
+    except:
+        return None, None, None
+
     return lat, lon, chla
+
+
+# cmap norm
+def basemap_cmap_norm(vmax=10):
+    def _forward(x):
+        return x ** (1 / 2.5)
+
+    def _inverse(x):
+        return x**2.5
+
+    norm = colors.FuncNorm((_forward, _inverse), vmin=0, vmax=vmax)
+    return norm
+
+
+def draw_and_save_entire_area(
+    date: str,
+    lat: np.ndarray,
+    lon: np.ndarray,
+    data: np.ndarray,
+    figure_save_dir: str = "./figure",
+    img_name: str = "img.png",
+):
+    if os.path.exists(f"{figure_save_dir}/chla/{img_name}"):
+        return
+    urcrnrlat, llcrnrlat, llcrnrlon, urcrnrlon = (
+        lat.max() - 2,
+        lat.min(),
+        lon.min() - 2,
+        lon.max() + 2,
+    )
+
+    plt.figure(figsize=(20, 15))
+    title = f"GOCI Chl-a ({date})"
+    plt.title(title)
+    # m = Basemap()
+    m = Basemap(
+        projection="merc",
+        lat_0=(urcrnrlat + llcrnrlat) / 2,
+        lon_0=(llcrnrlon + urcrnrlon) / 2,
+        resolution="h",
+        urcrnrlat=urcrnrlat,
+        llcrnrlat=llcrnrlat,
+        llcrnrlon=llcrnrlon,
+        urcrnrlon=urcrnrlon,
+    )
+    m.drawcoastlines()
+    m.drawcountries()
+    m.fillcontinents(color="lightgray")
+    m.drawmapboundary()
+
+    # 위경도 표시
+    parallels = np.arange(-80.0, 80.0, 5)
+    m.drawparallels(parallels, labels=[1, 0, 0, 0], linewidth=0.1)
+    meridians = np.arange(-180.0, 180.0, 5)
+    m.drawmeridians(meridians, labels=[True, False, False, True], linewidth=0.1)
+
+    x, y = m(lon, lat)
+
+    # norm = basemap_cmap_norm(vmax=20)
+    norm = LogNorm(vmin=0.01, vmax=20.1)
+    pcm = m.pcolormesh(x, y, data, cmap="jet", norm=norm)
+
+    ax = plt.gca()
+    divider = make_axes_locatable(ax)
+    cax = divider.append_axes("right", size="5%", pad=0.05)
+    cb = plt.colorbar(
+        pcm,
+        cax=cax,
+        label="Chl-a $(mg/m^3)$",
+        ticks=[0.01, 0.1, 1, 5, 10, 15, 20],
+        format="%.1f",
+    )
+
+    plt.tight_layout()
+    plt.savefig(f"{figure_save_dir}/chla/{img_name}", bbox_inches="tight")
+    plt.close()
 
 
 def get_date_from_filename(filename):
@@ -79,7 +154,7 @@ def draw_img(lat, lon, chla, title: str = "", fname: str = "img.png") -> None:
     # pcm = map.pcolormesh(x, y, chla, cmap="jet", norm=norm)
     # basemap_colorbar(pcm, applyNorm=True, label="Chl-a $(mg/m^3)$")
 
-    norm = LogNorm(vmin=0.01, vmax=15.1)
+    norm = LogNorm(vmin=0.01, vmax=20.1)
     pcm = map.pcolormesh(x, y, chla, cmap="jet", norm=norm)
     ax = plt.gca()
     divider = make_axes_locatable(ax)
@@ -88,7 +163,7 @@ def draw_img(lat, lon, chla, title: str = "", fname: str = "img.png") -> None:
         pcm,
         cax=cax,
         label="Chl-a $(mg/m^3)$",
-        ticks=[0.01, 0.1, 1, 5, 10, 15],
+        ticks=[0.01, 0.1, 1, 5, 10, 15, 20],
         format="%.1f",
     )
 
@@ -267,7 +342,9 @@ def crop_by_masking_remove_outliers(
     # save original cropped image (before removing outliers)
     target_date = pd.to_datetime(date)
     title = f'Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
-    fname = f"./outputs/{date}_chl_original.png"
+    fname = f"./outputs/satellite_image_processed/chla/{date}_chl_original.png"
+    if not os.path.exists("./outputs/satellite_image_processed/chla"):
+        os.makedirs("./outputs/satellite_image_processed/chla")
     draw_img(
         data_lat[3839:4169, 3532:4251],
         data_lon[3839:4169, 3532:4251],
@@ -277,8 +354,7 @@ def crop_by_masking_remove_outliers(
     )
 
     # remove outliers
-    # TODO: 15가 아니라 20이 위성팀에서 제안한 값이라고 함
-    chla_crop_2d[chla_crop_2d >= 15] = np.nan  # FIXME: 
+    chla_crop_2d[chla_crop_2d > 20] = np.nan
 
     # IQR 기반 이상치 제거
     Q1, Q3 = np.nanpercentile(chla_crop_2d, [25, 75])
@@ -297,6 +373,16 @@ def crop_by_masking_remove_outliers(
     # 박스필터
     chla_boxFilterd = generic_filter(chla_no_speckle, nanmean_filter, size=5)
 
+    # save output of step1
+    title = f'chla for {target_date.strftime("%Y-%m-%d")}'
+    fname = f"./outputs/satellite_image_processed/chla/{date}_chla_step1.png"
+    draw_img(
+        data_lat[cut_range[0][0] : cut_range[0][1], cut_range[1][0] : cut_range[1][1]],
+        data_lon[cut_range[0][0] : cut_range[0][1], cut_range[1][0] : cut_range[1][1]],
+        chla_boxFilterd,
+        title,
+        fname,
+    )
     return lat_crop_2d, lon_crop_2d, chla_boxFilterd, None
 
 

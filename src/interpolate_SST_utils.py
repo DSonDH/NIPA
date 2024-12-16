@@ -230,6 +230,9 @@ def crop_by_masking_remove_outliers(
     target_date = pd.to_datetime(date)
     title = f'SST for {target_date.strftime("%Y-%m-%d")}'
     fname = f"./outputs/satellite_image_processed/SST/{date}_SST_original.png"
+    if not os.path.exists("./outputs/satellite_image_processed/SST"):
+        os.makedirs("./outputs/satellite_image_processed/SST")       
+
     draw_img(
         data_lat[cut_range[0][0] : cut_range[0][1]],
         data_lon[cut_range[1][0] : cut_range[1][1]],
