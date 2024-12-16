@@ -1,0 +1,39 @@
+model_name: lightts
+# hyper-parameters for multirun
+tuning_params: {
+  # FIXME:
+  lr: {
+    suggest_float: {low: 0.0001, high: 0.0009}
+    # suggest_float: {low: 0.00001, high: 0.001}
+  },
+  class_weight_regulator: {
+    suggest_float: {low: 0.01, high: 10.}
+    # suggest_float: {low: 0.00001, high: 0.001}
+  },
+}
+
+# hyper-parameters for singlerun
+default_params:
+  lr: 0.0005
+  class_weight_regulator: 1.0
+
+fixed_params:
+  chunk_size: 12 # FIXME default: 24, pred_len(지금은 48)의 약수로 세팅
+
+  # DLinear with --individual, use this hyperparameter as the number of channels
+  enc_in: 0  # it will be changed during runtime
+  dec_in: 0  # it will be changed during runtime
+  
+  d_model: 8192 # FIXME: dimension of model, default: 32
+
+  dropout: 0.0 # default: 0.0
+
+  embed: timeF # default=timeF 'time features encoding, options:[timeF, fixed, learned]'
+  activation: gelu # activation, default='gelu'
+  output_attention: store_true # whether to output attention in ecoder
+  bias: true
+  
+  feature_dim
+  feature_encode_dim
+  decode_dim
+  hidden_dim

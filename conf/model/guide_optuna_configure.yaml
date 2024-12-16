@@ -1,0 +1,70 @@
+https://optuna.readthedocs.io/en/stable/reference/generated/optuna.trial.Trial.html#optuna-trial-trial
+
+=== Methods ===
+"name": suggest_categorical("name", ["linear", "poly", "rbf"])
+# ⭐ Suggest a value for the categorical parameter.
+# Sequence 성분을 string or int or float or boolean or None 등 다양하게 가능
+# The value is sampled from choices.
+
+"name": trial.suggest_float("name", 1e-5, 1e-3, log=True)
+suggest_float(self, name: str, low: float, high: float, *, step: Optional[float] = None, log: bool = False, ) -> float:
+# ⭐ Suggest a value for the floating point parameter.
+
+"name": suggest_int("name", 0, 10, step=2)  
+suggest_int(self, name: str, low: int, high: int, step: int = 1, log: bool = False) -> int:
+# ⭐ Suggest a value for the integer parameter. 
+# The value is sampled from the integers in [low, high].
+
+"name": suggest_discrete_uniform("name", 0., 1., 0.1)  
+suggest_discrete_uniform(self, name: str, low: float, high: float, q: float) -> float:
+# Suggest a value for the discrete parameter.
+# The value is sampled from the range [low, high], and the step of discretization is q.
+
+"name": suggest_loguniform("name", 0., 1.0)
+suggest_loguniform(self, name: str, low: float, high: float) -> float:
+# Suggest a value for the continuous parameter.
+# The value is sampled from the range [low, high) in the log domain. 
+# When low == high, the value of low will be returned.
+
+"name": suggest_uniform("name", 0., 1.)  
+# Suggest a value for the continuous parameter.
+# The value is sampled from the range [low, high) in the linear domain. 
+# When low == high, the value of low will be returned.
+
+# == 아래는 튜닝 파라미터 추천 함수는 아닌 유용하게 쓸 수 있는 함수들 ==
+
+report(value, step)
+# Report an objective function value for a given step.
+
+# set_system_attr(key, value)
+# Set system attributes to the trial.
+# 시스템 메시지 로깅용도. 쓰기 비추.
+
+study.set_user_attr("dataset", "MNIST")
+set_user_attr(self, key: str, value: Any) -> None:
+# Set user attributes to the trial.
+# 메타정보 주입해놓고 나중에 필요하면 밑에 user_attr로 꺼내 쓰는 용도.
+
+should_prune()
+should_prune(self) -> bool:
+# Suggest whether the trial should be pruned or not.
+?? early stop이랑 다른거같은데 뭐지
+
+=== Attributes ===
+datetime_start
+# Return start datetime.
+
+distributions
+# Return distributions of parameters to be optimized.
+
+number
+# Return trial's number which is consecutive and unique in a study.
+
+params
+# Return parameters to be optimized.
+
+system_attrs
+# Return system attributes.
+
+user_attrs
+# Return user attributes.
