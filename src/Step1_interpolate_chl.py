@@ -60,9 +60,9 @@ if __name__ == "__main__":
                 continue
 
             # Crop data before temporal interpolation
-            lat_tmp, lon_tmp, chla = load_data(target_file)
+            lat_tmp, lon_tmp, data = load_data(target_file)
 
-            if chla is None:
+            if data is None:
                 print(f"Skipping {date} by no data.")
                 continue
 
@@ -73,20 +73,20 @@ if __name__ == "__main__":
                     date,
                     lat_tmp,
                     lon_tmp,
-                    chla,
+                    data,
                     figure_save_dir="outputs/satellite_image_processed",
                     img_name=f"{date}_chla_raw.png",
                 )
 
                 # TODO 이 숫자는 crop_by_masking_remove_outliers 함수에서 찾아야하는 값임
-                # [(1324, 1349), (7330, 7381)]
-                lat_rough_crop = lat_tmp[1324:1349]
-                lon_rough_crop = lon_tmp[7330:7381]
+                # [(3839, 4169), (3532, 4251)]
+                lat_rough_crop = lat_tmp[3839:4169, 3532:4251]
+                lon_rough_crop = lon_tmp[3839:4169, 3532:4251]
                 joblib.dump(lat_rough_crop, "./data/chla_lat_rough_crop.pkl")
                 joblib.dump(lon_rough_crop, "./data/chla_lon_rough_crop.pkl")
 
-            lat_tmp, lon_tmp, chla, msg = crop_by_masking_remove_outliers(
-                lat_tmp, lon_tmp, chla, lat_range, lon_range, date=date
+            lat_tmp, lon_tmp, data, msg = crop_by_masking_remove_outliers(
+                lat_tmp, lon_tmp, data, lat_range, lon_range, date=date
             )
 
             if msg is not None:
@@ -100,104 +100,90 @@ if __name__ == "__main__":
             #     assert np.array_equal(lat_tmp, lat), "lat mismatch!!"
             #     assert np.array_equal(lon_tmp, lon), "lng mismatch!!"
 
-            dict_chla_merged[date] = chla
+            dict_chla_merged[date] = data
 
         joblib.dump(dict_chla_merged, "./data/dict_chla_merged.pkl")
-
-    # # crop, outlier 제거한 이미지 저장
-    # chla_whole = joblib.load("./data/dict_chla_merged.pkl")
-    # lat_rough = joblib.load("./data/chla_lat_rough_crop.pkl")
-    # lon_rough = joblib.load("./data/chla_lon_rough_crop.pkl")
-    # for idx, date in enumerate(dates_str):
-    #     target_date = pd.to_datetime(date)
-    #     title = f'Outlier Removed Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
-    #     fname = f"./outputs/{date}_chl_outlierRemoved.png"
-    #     chla = (
-    #         chla_whole[date]
-    #         if chla_whole[date] is not None
-    #         else np.full_like(lat_rough, np.nan)
-    #     )
-    #     draw_img(lat_rough, lon_rough, chla, title, fname)
 
     # 시간보간 =================================================================
     if not os.path.exists("./data/chla_Tintp_roughArea.pkl"):
         print("Time Interpolation starts !!!")
-        chla_whole = joblib.load("./data/dict_chla_merged.pkl")
+        data_whole = joblib.load("./data/dict_chla_merged.pkl")
         lat_rough = joblib.load("./data/chla_lat_rough_crop.pkl")
         lon_rough = joblib.load("./data/chla_lon_rough_crop.pkl")
 
-        assert len(chla_whole) == len(dates_str), "불러온 데이터의 개수가 맞지 않음"
+        assert len(data_whole) == len(dates_str), "불러온 데이터의 개수가 맞지 않음"
+        assert lat_rough.shape == lon_rough.shape, "lat, lon의 shape이 다름"
 
         # step1 임의로 자른것 내에서 유효한 lat,lon을 추출
         valid_mask = ~np.isnan(lat_rough) & ~np.isnan(lon_rough)
         lat_roi = lat_rough[valid_mask]
         lon_roi = lon_rough[valid_mask]  # 2d에서 1d로 바뀜
 
-        df_chla = pd.DataFrame(
+        df = pd.DataFrame(
             index=pd.to_datetime(dates_str), columns=np.arange(lat_roi.size)
         )
 
         assert is_equivalent_time_interval(
-            df_chla.index, pd.Timedelta("1D")
+            df.index, pd.Timedelta("1D")
         ), "시간 간격이 1일로 일정하지 않음"
 
         for idx, date in enumerate(dates_str):
-            if chla_whole[date] is None:
+            if data_whole[date] is None:
                 continue
 
-            df_chla.loc[date] = chla_whole[date][valid_mask]
-        df_chla = df_chla.astype(float)
+            df.loc[date] = data_whole[date][valid_mask]
+        df = df.astype(float)
 
-        num_nonan_bf = df_chla.count().sum()
+        num_nonan_bf = df.count().sum()
         print(
-            f"% of existing values before Time-Intp.: {100 * num_nonan_bf / df_chla.size :.2f}%"
+            f"% of existing values before Time-Intp.: {100 * num_nonan_bf / df.size :.2f}%"
         )
 
         # df_chla = pd.DataFrame(
         #     {
-        #         "A": [1, np.nan, 2, np.nan, 4, np.nan],
+        #         "A": [1, np.nan, np.nan, np.nan, 4, np.nan],
         #         "B": [5, np.nan, np.nan, np.nan, np.nan, 8],
         #         "C": [9, 10, 11, 12, np.nan, np.nan],
         #     }
         # )
-
-        # isNan = df_test.isna()
-        # group1 = isNan.ne(isNan.shift()).cumsum()
-        # df_test.interpolate(limit=1, limit_direction="both", inplace=True)
-        # for col in df_test.columns:
-        #     groupSize = df_test.groupby([group1[col], isNan[col]]).transform("size")
-        #     mask = (groupSize >= 2) & isNan[col]
-        #     df_test[col] = df_test[col].mask(mask)
+        # df_chla.interpolate(
+        #     method="linear",
+        #     limit=1,
+        #     limit_direction="both",
+        #     limit_area="inside",
+        #     inplace=True,
+        # )
 
         # interpolation 전에 nan 정보 미리 추출
-        isNan = df_chla.isna()
+        isNan = df.isna()
         group1 = isNan.ne(isNan.shift()).cumsum()
 
-        timeInterpLimit = 5  # FIXME:
-        df_chla.interpolate(  # 1분정도 소요
+        timeInterpLimit = 2  # FIXME:
+        df.interpolate(  # 1분정도 소요
             method="linear",
-            limit=timeInterpLimit,  # FIXME:
+            limit=timeInterpLimit,
             limit_direction="both",
             limit_area="inside",
             inplace=True,
         )
 
-        # nan이 기준보다 긴 기간은 다시 nan으로 처리  # 몇분정도 걸리지?
-        for col in df_chla.columns:
-            groupSize = df_chla.groupby([group1[col], isNan[col]]).transform("size")
-            mask = (groupSize >= timeInterpLimit * 2) & isNan[col]  # FIXME:
-            df_chla[col] = df_chla[col].mask(mask)
+        # nan이 기준보다 긴 기간은 다시 nan으로 처리  # 한시간정도 걸리나?
+        for col in df.columns:
+            groupSize = df.groupby([group1[col], isNan[col]]).transform("size")
+            mask = (groupSize > timeInterpLimit * 2) & isNan[col]
+            # limit_direction이 both이므로 2배
+            df[col] = df[col].mask(mask)
 
-        num_nonan_aft = df_chla.count().sum()
+        num_nonan_aft = df.count().sum()
         print(
-            f"% of existing values after Time-Intp.: {100 * num_nonan_aft / df_chla.size :.2f}%"
+            f"% of existing values after Time-Intp.: {100 * num_nonan_aft / df.size :.2f}%"
         )
 
         chla_3d_Tintp = np.full((len(dates_str), *lat_rough.shape), np.nan)
         for idx, date in enumerate(dates_str):
-            if df_chla.loc[date].isna().all():
+            if df.loc[date].isna().all():
                 continue
-            chla_3d_Tintp[idx][valid_mask] = df_chla.loc[date]
+            chla_3d_Tintp[idx][valid_mask] = df.loc[date]
 
         joblib.dump(chla_3d_Tintp, "./data/chla_Tintp_roughArea.pkl")
     else:
@@ -209,9 +195,9 @@ if __name__ == "__main__":
     for idx, date in enumerate(dates_str):
         target_date = pd.to_datetime(date)
         title = f'Time-Interpolated Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
-        fname = f"./outputs/{date}_chl_TimeItp.png"
-        chla = chla_3d_Tintp[idx]
-        draw_img(lat_rough, lon_rough, chla, title, fname)
+        fname = f"./outputs/satellite_image_processed/chla/{date}_chl_TimeItp.png"
+        data = chla_3d_Tintp[idx]
+        draw_img(lat_rough, lon_rough, data, title, fname)
 
     interval = 0.0025  # FIXME: Define the interval
     lat_grid = np.arange(lat_range[0], lat_range[1] + interval, interval)
@@ -273,7 +259,7 @@ if __name__ == "__main__":
         title = (
             f'Grided Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
         )
-        fname = f"./outputs/{date}_chl_TimeItpGridMatch.png"
+        fname = f"./outputs/satellite_image_processed/chla/{date}_chl_TimeItpGridMatch.png"
         draw_img(lat_grid_dup, lon_grid_dup, chla_3d_grid[idx, :], title, fname)
     # exit()
 
@@ -320,8 +306,8 @@ if __name__ == "__main__":
     for idx, date in enumerate(dates_str):
         target_date = pd.to_datetime(date)
         title = f'SpatioTime-Interpolated Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
-        fname = f"./outputs/{date}_chl_SpaceTimeItp.png"
-        chla = chla_SpaceIntp_whole[idx]
-        draw_img(lat_grid_dup, lon_grid_dup, chla, title, fname)
+        fname = f"./outputs/satellite_image_processed/chla/{date}_chl_SpaceTimeItp.png"
+        data = chla_SpaceIntp_whole[idx]
+        draw_img(lat_grid_dup, lon_grid_dup, data, title, fname)
 
     print("Processing finished well!")

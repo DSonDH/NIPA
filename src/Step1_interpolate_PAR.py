@@ -81,7 +81,6 @@ if __name__ == "__main__":
                     img_name=f"{date}_PAR_raw.png",
                 )
 
-                # TODO 이 숫자는 crop_by_masking_remove_outliers 함수에서 찾아야하는 값임
                 # [(1324, 1349), (7330, 7381)]
                 lat_rough_crop = lat_tmp[1324:1349]
                 lon_rough_crop = lon_tmp[7330:7381]
@@ -96,13 +95,6 @@ if __name__ == "__main__":
                 print(f"Skipping {date} by {msg}.")
                 continue
 
-            # if date == dates_str[0]:
-            #     lat = lat_tmp
-            #     lon = lon_tmp
-            # else:
-            #     assert np.array_equal(lat_tmp, lat), "lat mismatch!!"
-            #     assert np.array_equal(lon_tmp, lon), "lng mismatch!!"
-
             dict_step1_merged[date] = data
 
         joblib.dump(dict_step1_merged, "./data/dict_PAR_merged.pkl")
@@ -111,43 +103,12 @@ if __name__ == "__main__":
         lat_rough_crop = joblib.load("./data/PAR_lat_rough_crop.pkl")
         lon_rough_crop = joblib.load("./data/PAR_lon_rough_crop.pkl")
 
-    # # draw step1 images
-    # for idx, date in enumerate(dates_str):
-    #     if os.path.exists(
-    #         f"./outputs/satellite_image_processed/PAR/{date}_PAR_TimeItp.png"
-    #     ):
-    #         continue
-    #     title = f"PAR for {date}"
-    #     fname = f"./outputs/satellite_image_processed/PAR/{date}_PAR_step1.png"
-
-    #     # Define data_lat, data_lon, cut_range, and data_boxFilterd
-    #     draw_img(
-    #         lat_rough_crop,
-    #         lon_rough_crop,
-    #         dict_step1_merged[date],
-    #         title,
-    #         fname,
-    #     )
-
     # 시간보간 =================================================================
     if not os.path.exists("./data/PAR_Tintp_roughArea.pkl"):
         print("Time Interpolation starts !!!")
         data_whole = joblib.load("./data/dict_PAR_merged.pkl")
         lat_rough = joblib.load("./data/PAR_lat_rough_crop.pkl")
         lon_rough = joblib.load("./data/PAR_lon_rough_crop.pkl")
-
-        # # FIXME: removeit
-        # print("redrawing PAR step1 images")
-        # for idx, date in enumerate(dates_str):
-        #     target_date = pd.to_datetime(date)
-        #     par = PAR_whole[date]
-        #     if par is None:
-        #         par = np.full((len(lat_rough), len(lon_rough)), np.nan)
-        #     title = f'PAR for {target_date.strftime("%Y-%m-%d")}'
-        #     fname = f"./outputs/satellite_image_processed/PAR/{date}_PAR_step1.png"
-        #     draw_img(lat_rough, lon_rough, par, title, fname)
-        # print("redrawing finished")
-        # quit()
 
         assert len(data_whole) == len(dates_str), "불러온 데이터의 개수가 맞지 않음"
 
@@ -180,10 +141,10 @@ if __name__ == "__main__":
         isNan = df.isna()
         group1 = isNan.ne(isNan.shift()).cumsum()
 
-        timeInterpLimit = 5  # FIXME:
+        timeInterpLimit = 2  # FIXME:
         df.interpolate(  # 1분정도 소요
             method="linear",
-            limit=timeInterpLimit,  # FIXME:
+            limit=timeInterpLimit,
             limit_direction="both",
             limit_area="inside",
             inplace=True,
@@ -192,7 +153,8 @@ if __name__ == "__main__":
         # nan이 기준보다 긴 기간은 다시 nan으로 처리  # for loop이라 2배는 걸리는듯
         for col in df.columns:
             groupSize = df.groupby([group1[col], isNan[col]]).transform("size")
-            mask_as_nan = (groupSize >= timeInterpLimit * 2) & isNan[col]  # FIXME:
+            mask_as_nan = (groupSize >= timeInterpLimit * 2) & isNan[col]
+            # limit_direction이 both이므로 2배
             df[col] = df[col].mask(mask_as_nan)
 
         num_nonan_aft = df.count().sum()
@@ -216,17 +178,17 @@ if __name__ == "__main__":
         lat_rough = joblib.load("./data/PAR_lat_rough_crop.pkl")
         lon_rough = joblib.load("./data/PAR_lon_rough_crop.pkl")
 
-    # # crop, outlier 제거, 시간보간한 이미지 저장
-    # for idx, date in enumerate(dates_str):
-    #     if os.path.exists(
-    #         f"./outputs/satellite_image_processed/PAR/{date}_PAR_TimeItp.png"
-    #     ):
-    #         continue
-    #     target_date = pd.to_datetime(date)
-    #     title = f'Time-Interpolated PAR for {target_date.strftime("%Y-%m-%d")}'
-    #     fname = f"./outputs/satellite_image_processed/PAR/{date}_PAR_TimeItp.png"
-    #     par = par_3d_Tintp[idx]
-    #     draw_img(lat_rough, lon_rough, par, title, fname)
+    # crop, outlier 제거, 시간보간한 이미지 저장
+    for idx, date in enumerate(dates_str):
+        if os.path.exists(
+            f"./outputs/satellite_image_processed/PAR/{date}_PAR_TimeItp.png"
+        ):
+            continue
+        target_date = pd.to_datetime(date)
+        title = f'Time-Interpolated PAR for {target_date.strftime("%Y-%m-%d")}'
+        fname = f"./outputs/satellite_image_processed/PAR/{date}_PAR_TimeItp.png"
+        data = data_3d_Tintp[idx]
+        draw_img(lat_rough, lon_rough, data, title, fname)
 
     interval = 0.0025  # FIXME: Define the interval
     lat_grid = np.arange(lat_range[0], lat_range[1] + interval, interval)
@@ -292,7 +254,7 @@ if __name__ == "__main__":
         print("Spacial Interpolation starts !!!")
 
         # dates_str = dates_str[:2]  # TODO FIXME debug용
-        pool = Pool(20)  #  FIXME 30 20으로 했을 때 9시간 소요
+        pool = Pool(10)  #  FIXME 30 20으로 했을 때 9시간 소요
 
         results = pool.map(
             process_interpolate_space,

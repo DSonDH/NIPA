@@ -266,36 +266,6 @@ def crop_by_masking_remove_outliers(
     왜나하면 위도(lon)의 같은 행에서도 값이 달라지고
     같은 경도(lat)의 같은 열에서도 값이 조금씩 달라지므로.
     """
-    # Draw lat, lon with matplotlib and save to jpg file
-    # plt.ioff()
-    # plt.figure(figsize=(10, 8))
-    # x = np.arange(lat.shape[0])
-    # y = np.arange(lat.shape[1])
-    # X, Y = np.meshgrid(y, x)
-    # Resample X, Y, lat, lon to 1/100 of their original size
-    # X = X[::100, ::100]
-    # Y = Y[::100, ::100]
-    # lat_sample = lat[::100, ::100]
-    # lon_sample = lon[::100, ::100]
-
-    # plt.ioff()
-    # plt.scatter(X.flatten(), Y.flatten(), c=lat_sample.flatten(), cmap='viridis', s=1)
-    # plt.colorbar(label='Latitude')
-    # plt.savefig('lat_points.jpg')
-    # plt.close()
-
-    # plt.ioff()
-    # plt.scatter(X.flatten(), Y.flatten(), c=lon_sample.flatten(), cmap='viridis', s=1)
-    # plt.colorbar(label='Longitude')
-    # plt.savefig('lon_points.jpg')
-    # plt.close()
-
-    # crop initial area
-
-    # get tmp index boundary
-
-    # if tmp index boundary do not contain lat_range, lon_range, expand initral area
-
     mask = data_lon >= lon_range[0]
     mask &= data_lon <= lon_range[1]
     mask &= data_lat >= lat_range[0]

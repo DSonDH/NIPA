@@ -219,6 +219,7 @@ def crop_by_masking_remove_outliers(
     idx_lon_r = np.where(~np.isnan(lon_crop_2d))[0][-1] + 2 * margin
     idx_lon_l = np.where(~np.isnan(lon_crop_2d))[0][0] - 2 * margin
 
+    # [(12378, 12480), (30547, 30751)]
     cut_range = [(idx_lat_top, idx_lat_btm), (idx_lon_l, idx_lon_r)]
     lat_crop_2d = lat_crop_2d[cut_range[0][0] : cut_range[0][1]]
     lon_crop_2d = lon_crop_2d[cut_range[1][0] : cut_range[1][1]]

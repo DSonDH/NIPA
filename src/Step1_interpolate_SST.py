@@ -65,9 +65,9 @@ if __name__ == "__main__":
                 continue
 
             # Crop data before temporal interpolation
-            lat_tmp, lon_tmp, sst = load_data(target_file)
+            lat_tmp, lon_tmp, data = load_data(target_file)
 
-            if sst is None:
+            if data is None:
                 print(f"Skipping {date} by no data.")
                 continue
 
@@ -78,20 +78,19 @@ if __name__ == "__main__":
                     date,
                     lat_tmp,
                     lon_tmp,
-                    sst,
+                    data,
                     figure_save_dir="outputs/satellite_image_processed",
                     img_name=f"{date}_SST_raw.png",
                 )
 
                 # TODO 이 숫자는 crop_by_masking_remove_outliers 함수에서 찾아야하는 값임
-                # [(1324, 1349), (7330, 7381)]
-                lat_rough_crop = lat_tmp[1324:1349]
-                lon_rough_crop = lon_tmp[7330:7381]
+                lat_rough_crop = lat_tmp[12378:12480]
+                lon_rough_crop = lon_tmp[30547:30751]
                 joblib.dump(lat_rough_crop, "./data/SST_lat_rough_crop.pkl")
                 joblib.dump(lon_rough_crop, "./data/SST_lon_rough_crop.pkl")
 
-            lat_tmp, lon_tmp, sst, msg = crop_by_masking_remove_outliers(
-                lat_tmp, lon_tmp, sst, lat_range, lon_range, date=date
+            lat_tmp, lon_tmp, data, msg = crop_by_masking_remove_outliers(
+                lat_tmp, lon_tmp, data, lat_range, lon_range, date=date
             )
 
             if msg is not None:
@@ -105,7 +104,7 @@ if __name__ == "__main__":
             #     assert np.array_equal(lat_tmp, lat), "lat mismatch!!"
             #     assert np.array_equal(lon_tmp, lon), "lng mismatch!!"
 
-            dict_SST_merged[date] = sst
+            dict_SST_merged[date] = data
 
         joblib.dump(dict_SST_merged, "./data/dict_SST_merged.pkl")
 
@@ -123,66 +122,64 @@ if __name__ == "__main__":
         lat_roi = lat_rough
         lon_roi = lon_rough
 
-        df_SST = pd.DataFrame(
-            index=pd.to_datetime(dates_str), columns=np.arange(lat_roi * lon_roi)
+        df = pd.DataFrame(
+            index=pd.to_datetime(dates_str),
+            columns=np.arange(len(lat_roi) * len(lon_roi)),
         )
-
-        from netCDF4 import Dataset as Netcdf4Data
-
-        test = Netcdf4Data(
-            "data/raw/SST/2019/20190102090000-JPL-L4_GHRSST-SSTfnd-MUR-GLOB-v02.0-fv04.1.nc"
-        )
-        test.variables["analysed_sst"]
 
         assert is_equivalent_time_interval(
-            df_SST.index, pd.Timedelta("1D")
+            df.index, pd.Timedelta("1D")
         ), "시간 간격이 1일로 일정하지 않음"
 
         for idx, date in enumerate(dates_str):
             if SST_whole[date] is None:
                 continue
+            df.loc[date] = SST_whole[date].flatten()
+        df = df.astype(float)
 
-            df_SST.loc[date] = SST_whole[date]
-        df_SST = df_SST.astype(float)
-
-        num_nonan_bf = df_SST.count().sum()
+        num_nonan_bf = df.count().sum()
         print(
-            f"% of existing values before Time-Intp.: {100 * num_nonan_bf / df_SST.size :.2f}%"
+            f"% of existing values before Time-Intp.: {100 * num_nonan_bf / df.size :.2f}%"
         )
 
         # interpolation 전에 nan 정보 미리 추출
-        isNan = df_SST.isna()
+        isNan = df.isna()
         group1 = isNan.ne(isNan.shift()).cumsum()
 
-        timeInterpLimit = 5  # FIXME:
-        df_SST.interpolate(  # 1분정도 소요
+        timeInterpLimit = 2  # FIXME:
+        df.interpolate(  # 1분정도 소요
             method="linear",
-            limit=timeInterpLimit,  # FIXME:
+            limit=timeInterpLimit,
             limit_direction="both",
             limit_area="inside",
             inplace=True,
         )
 
         # nan이 기준보다 긴 기간은 다시 nan으로 처리  # 몇분정도 걸리지?
-        for col in df_SST.columns:
-            groupSize = df_SST.groupby([group1[col], isNan[col]]).transform("size")
-            mask = (groupSize >= timeInterpLimit * 2) & isNan[col]  # FIXME:
-            df_SST[col] = df_SST[col].mask(mask)
+        for col in df.columns:
+            groupSize = df.groupby([group1[col], isNan[col]]).transform("size")
+            mask = (groupSize >= timeInterpLimit * 2) & isNan[col]
+            # limit_direction이 both이므로 2배
+            df[col] = df[col].mask(mask)
 
-        num_nonan_aft = df_SST.count().sum()
+        num_nonan_aft = df.count().sum()
         print(
-            f"% of existing values after Time-Intp.: {100 * num_nonan_aft / df_SST.size :.2f}%"
+            f"% of existing values after Time-Intp.: {100 * num_nonan_aft / df.size :.2f}%"
         )
 
-        SST_3d_Tintp = np.full((len(dates_str), *lat_rough.shape), np.nan)
+        data_3d_Tintp = np.full(
+            (len(dates_str), len(lat_rough), len(lon_rough)), np.nan
+        )
         for idx, date in enumerate(dates_str):
-            if df_SST.loc[date].isna().all():
+            if df.loc[date].isna().all():
                 continue
-            SST_3d_Tintp[idx] = df_SST.loc[date]
-        joblib.dump(SST_3d_Tintp, "./data/SST_Tintp_roughArea.pkl")
+            data_3d_Tintp[idx] = df.loc[date].values.reshape(
+                len(lat_rough), len(lon_rough)
+            )
+        joblib.dump(data_3d_Tintp, "./data/SST_Tintp_roughArea.pkl")
 
     else:
-        SST_3d_Tintp = joblib.load("./data/SST_Tintp_roughArea.pkl")
+        data_3d_Tintp = joblib.load("./data/SST_Tintp_roughArea.pkl")
         lat_rough = joblib.load("./data/SST_lat_rough_crop.pkl")
         lon_rough = joblib.load("./data/SST_lon_rough_crop.pkl")
 
@@ -190,9 +187,9 @@ if __name__ == "__main__":
     for idx, date in enumerate(dates_str):
         target_date = pd.to_datetime(date)
         title = f'Time-Interpolated SST for {target_date.strftime("%Y-%m-%d")}'
-        fname = f"./outputs/{date}_chl_TimeItp.png"
-        sst = SST_3d_Tintp[idx]
-        draw_img(lat_rough, lon_rough, sst, title, fname)
+        fname = f"./outputs/satellite_image_processed/SST/{date}_SST_TimeItp.png"
+        data = data_3d_Tintp[idx]
+        draw_img(lat_rough, lon_rough, data, title, fname)
 
     interval = 0.0025  # FIXME: Define the interval
     lat_grid = np.arange(lat_range[0], lat_range[1] + interval, interval)
@@ -200,46 +197,48 @@ if __name__ == "__main__":
 
     # 클로로필 전용 격자 에 맞추기  =============================================
     assert os.path.exists("./data/chla_grided.pkl"), "chla_grided.pkl not found"
-    sst_3d_grid = joblib.load("./data/chla_grided.pkl")
+    data_3d_grid = joblib.load("./data/chla_grided.pkl")
 
     # after grid matching, draw the image
-    lat_grid_dup = np.tile(lat_grid, (sst_3d_grid.shape[2], 1)).T[::-1, :]
-    lon_grid_dup = np.tile(lon_grid, (sst_3d_grid.shape[1], 1))
+    lat_grid_dup = np.tile(lat_grid, (data_3d_grid.shape[2], 1)).T[::-1, :]
+    lon_grid_dup = np.tile(lon_grid, (data_3d_grid.shape[1], 1))
     for idx, date in enumerate(dates_str):
         target_date = pd.to_datetime(date)
         title = f'Grided SST for {target_date.strftime("%Y-%m-%d")}'
-        fname = f"./outputs/{date}_chl_TimeItpGridMatch.png"
-        draw_img(lat_grid_dup, lon_grid_dup, sst_3d_grid[idx, :], title, fname)
+        fname = (
+            f"./outputs/satellite_image_processed/SST/{date}_SST_TimeItpGridMatch.png"
+        )
+        draw_img(lat_grid_dup, lon_grid_dup, data_3d_grid[idx, :], title, fname)
     # exit()
 
     # 공간 보간 =================================================================
-    lat_grid_dup = np.tile(lat_grid, (sst_3d_grid.shape[2], 1)).T[::-1, :]
-    lon_grid_dup = np.tile(lon_grid, (sst_3d_grid.shape[1], 1))
+    lat_grid_dup = np.tile(lat_grid, (data_3d_grid.shape[2], 1)).T[::-1, :]
+    lon_grid_dup = np.tile(lon_grid, (data_3d_grid.shape[1], 1))
 
     if not os.path.exists("./data/SST_interp_finished.pkl"):
         print("Spacial Interpolation starts !!!")
-        pool = Pool(20)  # 20으로 했을 때 9시간 소요
+        pool = Pool(10)  # 20으로 했을 때 9시간 소요
 
         results = pool.map(
             process_interpolate_space,
-            [(lat_grid, lon_grid, sst_3d_grid[idx]) for idx in range(len(dates_str))],
+            [(lat_grid, lon_grid, data_3d_grid[idx]) for idx in range(len(dates_str))],
         )
 
-        chla_SpaceIntp_whole = np.array([result for result in results])
+        data_SpaceIntp_whole = np.array([result for result in results])
 
         # # 육지 부분 nan 마스킹  TODO 이건 dataloader에서 처리하는게 좋을듯
 
         # save outputs
-        joblib.dump(chla_SpaceIntp_whole, f"./data/SST_interp_finished.pkl")
+        joblib.dump(data_SpaceIntp_whole, f"./data/SST_interp_finished.pkl")
     else:
-        chla_SpaceIntp_whole = joblib.load("./data/SST_interp_finished.pkl")
+        data_SpaceIntp_whole = joblib.load("./data/SST_interp_finished.pkl")
 
     # crop, outlier 제거, 시간보간, 공간보간한 이미지 저장
     for idx, date in enumerate(dates_str):
         target_date = pd.to_datetime(date)
         title = f'SpatioTime-Interpolated SST for {target_date.strftime("%Y-%m-%d")}'
-        fname = f"./outputs/{date}_chl_SpaceTimeItp.png"
-        sst = chla_SpaceIntp_whole[idx]
-        draw_img(lat_grid_dup, lon_grid_dup, sst, title, fname)
+        fname = f"./outputs/satellite_image_processed/SST/{date}_SST_SpaceTimeItp.png"
+        data = data_SpaceIntp_whole[idx]
+        draw_img(lat_grid_dup, lon_grid_dup, data, title, fname)
 
     print("Processing finished well!")

@@ -85,8 +85,6 @@ if __name__ == "__main__":
                     img_name=f"{date}_POC_raw.png",
                 )
 
-                # TODO 이 숫자는 crop_by_masking_remove_outliers 함수에서 찾아야하는 값임
-                # [(1324, 1349), (7330, 7381)]
                 lat_rough_crop = lat_tmp[1324:1349]
                 lon_rough_crop = lon_tmp[7330:7381]
                 joblib.dump(lat_rough_crop, "./data/POC_lat_rough_crop.pkl")
@@ -125,59 +123,64 @@ if __name__ == "__main__":
         lat_roi = lat_rough
         lon_roi = lon_rough
 
-        df_POC = pd.DataFrame(
-            index=pd.to_datetime(dates_str), columns=np.arange(lat_roi * lon_roi)
+        df = pd.DataFrame(
+            index=pd.to_datetime(dates_str),
+            columns=np.arange(len(lat_roi) * len(lon_roi)),
         )
 
         assert is_equivalent_time_interval(
-            df_POC.index, pd.Timedelta("1D")
+            df.index, pd.Timedelta("1D")
         ), "시간 간격이 1일로 일정하지 않음"
 
         for idx, date in enumerate(dates_str):
             if POC_whole[date] is None:
                 continue
+            df.loc[date] = POC_whole[date].flatten()
+        df = df.astype(float)
 
-            df_POC.loc[date] = POC_whole[date]
-        df_POC = df_POC.astype(float)
-
-        num_nonan_bf = df_POC.count().sum()
+        num_nonan_bf = df.count().sum()
         print(
-            f"% of existing values before Time-Intp.: {100 * num_nonan_bf / df_POC.size :.2f}%"
+            f"% of existing values before Time-Intp.: {100 * num_nonan_bf / df.size :.2f}%"
         )
 
         # interpolation 전에 nan 정보 미리 추출
-        isNan = df_POC.isna()
+        isNan = df.isna()
         group1 = isNan.ne(isNan.shift()).cumsum()
 
-        timeInterpLimit = 5  # FIXME:
-        df_POC.interpolate(  # 1분정도 소요
+        timeInterpLimit = 2  # FIXME:
+        df.interpolate(  # 1분정도 소요
             method="linear",
-            limit=timeInterpLimit,  # FIXME:
+            limit=timeInterpLimit,
             limit_direction="both",
             limit_area="inside",
             inplace=True,
         )
 
         # nan이 기준보다 긴 기간은 다시 nan으로 처리  # 몇분정도 걸리지?
-        for col in df_POC.columns:
-            groupSize = df_POC.groupby([group1[col], isNan[col]]).transform("size")
-            mask = (groupSize >= timeInterpLimit * 2) & isNan[col]  # FIXME:
-            df_POC[col] = df_POC[col].mask(mask)
+        for col in df.columns:
+            groupSize = df.groupby([group1[col], isNan[col]]).transform("size")
+            mask = (groupSize >= timeInterpLimit * 2) & isNan[col]
+            # limit_direction이 both이므로 2배
+            df[col] = df[col].mask(mask)
 
-        num_nonan_aft = df_POC.count().sum()
+        num_nonan_aft = df.count().sum()
         print(
-            f"% of existing values after Time-Intp.: {100 * num_nonan_aft / df_POC.size :.2f}%"
+            f"% of existing values after Time-Intp.: {100 * num_nonan_aft / df.size :.2f}%"
         )
 
-        POC_3d_Tintp = np.full((len(dates_str), *lat_rough.shape), np.nan)
+        data_3d_Tintp = np.full(
+            (len(dates_str), len(lat_rough), len(lon_rough)), np.nan
+        )
         for idx, date in enumerate(dates_str):
-            if df_POC.loc[date].isna().all():
+            if df.loc[date].isna().all():
                 continue
-            POC_3d_Tintp[idx] = df_POC.loc[date]
-        joblib.dump(POC_3d_Tintp, "./data/POC_Tintp_roughArea.pkl")
+            data_3d_Tintp[idx] = df.loc[date].values.reshape(
+                len(lat_rough), len(lon_rough)
+            )
+        joblib.dump(data_3d_Tintp, "./data/POC_Tintp_roughArea.pkl")
 
     else:
-        POC_3d_Tintp = joblib.load("./data/POC_Tintp_roughArea.pkl")
+        data_3d_Tintp = joblib.load("./data/POC_Tintp_roughArea.pkl")
         lat_rough = joblib.load("./data/POC_lat_rough_crop.pkl")
         lon_rough = joblib.load("./data/POC_lon_rough_crop.pkl")
 
@@ -185,8 +188,8 @@ if __name__ == "__main__":
     for idx, date in enumerate(dates_str):
         target_date = pd.to_datetime(date)
         title = f'Time-Interpolated POC for {target_date.strftime("%Y-%m-%d")}'
-        fname = f"./outputs/{date}_chl_TimeItp.png"
-        poc = POC_3d_Tintp[idx]
+        fname = f"./outputs/satellite_image_processed/POC/{date}_chl_TimeItp.png"
+        poc = data_3d_Tintp[idx]
         draw_img(lat_rough, lon_rough, poc, title, fname)
 
     interval = 0.0025  # FIXME: Define the interval
@@ -203,7 +206,7 @@ if __name__ == "__main__":
     for idx, date in enumerate(dates_str):
         target_date = pd.to_datetime(date)
         title = f'Grided POC for {target_date.strftime("%Y-%m-%d")}'
-        fname = f"./outputs/{date}_chl_TimeItpGridMatch.png"
+        fname = f"./outputs/satellite_image_processed/POC/{date}_chl_TimeItpGridMatch.png"
         draw_img(lat_grid_dup, lon_grid_dup, POC_3d_grid[idx, :], title, fname)
     # exit()
 
@@ -213,28 +216,28 @@ if __name__ == "__main__":
 
     if not os.path.exists("./data/POC_interp_finished.pkl"):
         print("Spacial Interpolation starts !!!")
-        pool = Pool(20)  # 20으로 했을 때 9시간 소요
+        pool = Pool(10)  # 20으로 했을 때 9시간 소요
 
         results = pool.map(
             process_interpolate_space,
             [(lat_grid, lon_grid, POC_3d_grid[idx]) for idx in range(len(dates_str))],
         )
 
-        chla_SpaceIntp_whole = np.array([result for result in results])
+        data_SpaceIntp_whole = np.array([result for result in results])
 
         # # 육지 부분 nan 마스킹  TODO 이건 dataloader에서 처리하는게 좋을듯
 
         # save outputs
-        joblib.dump(chla_SpaceIntp_whole, f"./data/POC_interp_finished.pkl")
+        joblib.dump(data_SpaceIntp_whole, f"./data/POC_interp_finished.pkl")
     else:
-        chla_SpaceIntp_whole = joblib.load("./data/POC_interp_finished.pkl")
+        data_SpaceIntp_whole = joblib.load("./data/POC_interp_finished.pkl")
 
     # crop, outlier 제거, 시간보간, 공간보간한 이미지 저장
     for idx, date in enumerate(dates_str):
         target_date = pd.to_datetime(date)
         title = f'SpatioTime-Interpolated POC for {target_date.strftime("%Y-%m-%d")}'
-        fname = f"./outputs/{date}_chl_SpaceTimeItp.png"
-        poc = chla_SpaceIntp_whole[idx]
+        fname = f"./outputs/satellite_image_processed/POC/{date}_POC_SpaceTimeItp.png"
+        poc = data_SpaceIntp_whole[idx]
         draw_img(lat_grid_dup, lon_grid_dup, poc, title, fname)
 
     print("Processing finished well!")

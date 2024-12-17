@@ -121,59 +121,64 @@ if __name__ == "__main__":
         lat_roi = lat_rough
         lon_roi = lon_rough
 
-        df_KD490 = pd.DataFrame(
-            index=pd.to_datetime(dates_str), columns=np.arange(lat_roi * lon_roi)
+        df = pd.DataFrame(
+            index=pd.to_datetime(dates_str),
+            columns=np.arange(len(lat_roi) * len(lon_roi)),
         )
 
         assert is_equivalent_time_interval(
-            df_KD490.index, pd.Timedelta("1D")
+            df.index, pd.Timedelta("1D")
         ), "시간 간격이 1일로 일정하지 않음"
 
         for idx, date in enumerate(dates_str):
             if kd490_whole[date] is None:
                 continue
+            df.loc[date] = kd490_whole[date].flatten()
+        df = df.astype(float)
 
-            df_KD490.loc[date] = kd490_whole[date]
-        df_KD490 = df_KD490.astype(float)
-
-        num_nonan_bf = df_KD490.count().sum()
+        num_nonan_bf = df.count().sum()
         print(
-            f"% of existing values before Time-Intp.: {100 * num_nonan_bf / df_KD490.size :.2f}%"
+            f"% of existing values before Time-Intp.: {100 * num_nonan_bf / df.size :.2f}%"
         )
 
         # interpolation 전에 nan 정보 미리 추출
-        isNan = df_KD490.isna()
+        isNan = df.isna()
         group1 = isNan.ne(isNan.shift()).cumsum()
 
-        timeInterpLimit = 5  # FIXME:
-        df_KD490.interpolate(  # 1분정도 소요
+        timeInterpLimit = 2  # FIXME:
+        df.interpolate(  # 1분정도 소요
             method="linear",
-            limit=timeInterpLimit,  # FIXME:
+            limit=timeInterpLimit,
             limit_direction="both",
             limit_area="inside",
             inplace=True,
         )
 
         # nan이 기준보다 긴 기간은 다시 nan으로 처리  # 몇분정도 걸리지?
-        for col in df_KD490.columns:
-            groupSize = df_KD490.groupby([group1[col], isNan[col]]).transform("size")
-            mask = (groupSize >= timeInterpLimit * 2) & isNan[col]  # FIXME:
-            df_KD490[col] = df_KD490[col].mask(mask)
+        for col in df.columns:
+            groupSize = df.groupby([group1[col], isNan[col]]).transform("size")
+            mask = (groupSize >= timeInterpLimit * 2) & isNan[col]
+            # limit_direction이 both이므로 2배
+            df[col] = df[col].mask(mask)
 
-        num_nonan_aft = df_KD490.count().sum()
+        num_nonan_aft = df.count().sum()
         print(
-            f"% of existing values after Time-Intp.: {100 * num_nonan_aft / df_KD490.size :.2f}%"
+            f"% of existing values after Time-Intp.: {100 * num_nonan_aft / df.size :.2f}%"
         )
 
-        kd490_3d_Tintp = np.full((len(dates_str), *lat_rough.shape), np.nan)
+        data_3d_Tintp = np.full(
+            (len(dates_str), len(lat_rough), len(lon_rough)), np.nan
+        )
         for idx, date in enumerate(dates_str):
-            if df_KD490.loc[date].isna().all():
+            if df.loc[date].isna().all():
                 continue
-            kd490_3d_Tintp[idx] = df_KD490.loc[date]
-        joblib.dump(kd490_3d_Tintp, "./data/kd490_Tintp_roughArea.pkl")
+            data_3d_Tintp[idx] = df.loc[date].values.reshape(
+                len(lat_rough), len(lon_rough)
+            )
+        joblib.dump(data_3d_Tintp, "./data/KD490_Tintp_roughArea.pkl")
 
     else:
-        kd490_3d_Tintp = joblib.load("./data/kd490_Tintp_roughArea.pkl")
+        data_3d_Tintp = joblib.load("./data/KD490_Tintp_roughArea.pkl")
         lat_rough = joblib.load("./data/KD490_lat_rough_crop.pkl")
         lon_rough = joblib.load("./data/KD490_lon_rough_crop.pkl")
 
@@ -181,8 +186,8 @@ if __name__ == "__main__":
     for idx, date in enumerate(dates_str):
         target_date = pd.to_datetime(date)
         title = f'Time-Interpolated KD490 for {target_date.strftime("%Y-%m-%d")}'
-        fname = f"./outputs/{date}_chl_TimeItp.png"
-        kd490 = kd490_3d_Tintp[idx]
+        fname = f"./outputs/satellite_image_processed/KD490/{date}_chl_TimeItp.png"
+        kd490 = data_3d_Tintp[idx]
         draw_img(lat_rough, lon_rough, kd490, title, fname)
 
     interval = 0.0025  # FIXME: Define the interval
@@ -199,7 +204,9 @@ if __name__ == "__main__":
     for idx, date in enumerate(dates_str):
         target_date = pd.to_datetime(date)
         title = f'Grided KD490 for {target_date.strftime("%Y-%m-%d")}'
-        fname = f"./outputs/{date}_chl_TimeItpGridMatch.png"
+        fname = (
+            f"./outputs/satellite_image_processed/KD490/{date}_chl_TimeItpGridMatch.png"
+        )
         draw_img(lat_grid_dup, lon_grid_dup, kd490_3d_grid[idx, :], title, fname)
     # exit()
 
@@ -207,9 +214,9 @@ if __name__ == "__main__":
     lat_grid_dup = np.tile(lat_grid, (kd490_3d_grid.shape[2], 1)).T[::-1, :]
     lon_grid_dup = np.tile(lon_grid, (kd490_3d_grid.shape[1], 1))
 
-    if not os.path.exists("./data/kd490_interp_finished.pkl"):
+    if not os.path.exists("./data/KD490_interp_finished.pkl"):
         print("Spacial Interpolation starts !!!")
-        pool = Pool(20)  # 20으로 했을 때 9시간 소요
+        pool = Pool(10)  # 20으로 했을 때 9시간 소요
 
         results = pool.map(
             process_interpolate_space,
@@ -221,15 +228,15 @@ if __name__ == "__main__":
         # # 육지 부분 nan 마스킹  TODO 이건 dataloader에서 처리하는게 좋을듯
 
         # save outputs
-        joblib.dump(chla_SpaceIntp_whole, f"./data/kd490_interp_finished.pkl")
+        joblib.dump(chla_SpaceIntp_whole, f"./data/KD490_interp_finished.pkl")
     else:
-        chla_SpaceIntp_whole = joblib.load("./data/kd490_interp_finished.pkl")
+        chla_SpaceIntp_whole = joblib.load("./data/KD490_interp_finished.pkl")
 
     # crop, outlier 제거, 시간보간, 공간보간한 이미지 저장
     for idx, date in enumerate(dates_str):
         target_date = pd.to_datetime(date)
         title = f'SpatioTime-Interpolated KD490 for {target_date.strftime("%Y-%m-%d")}'
-        fname = f"./outputs/{date}_chl_SpaceTimeItp.png"
+        fname = f"./outputs/satellite_image_processed/KD490/{date}_chl_SpaceTimeItp.png"
         kd490 = chla_SpaceIntp_whole[idx]
         draw_img(lat_grid_dup, lon_grid_dup, kd490, title, fname)
 
