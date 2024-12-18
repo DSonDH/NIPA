@@ -184,43 +184,85 @@ if __name__ == "__main__":
         lat_rough = joblib.load("./data/POC_lat_rough_crop.pkl")
         lon_rough = joblib.load("./data/POC_lon_rough_crop.pkl")
 
-    # crop, outlier 제거, 시간보간한 이미지 저장
-    for idx, date in enumerate(dates_str):
-        target_date = pd.to_datetime(date)
-        title = f'Time-Interpolated POC for {target_date.strftime("%Y-%m-%d")}'
-        fname = f"./outputs/satellite_image_processed/POC/{date}_chl_TimeItp.png"
-        poc = data_3d_Tintp[idx]
-        draw_img(lat_rough, lon_rough, poc, title, fname)
+    # # crop, outlier 제거, 시간보간한 이미지 저장
+    # for idx, date in enumerate(dates_str):
+    #     target_date = pd.to_datetime(date)
+    #     title = f'Time-Interpolated POC for {target_date.strftime("%Y-%m-%d")}'
+    #     fname = f"./outputs/satellite_image_processed/POC/{date}_chl_TimeItp.png"
+    #     poc = data_3d_Tintp[idx]
+    #     draw_img(lat_rough, lon_rough, poc, title, fname)
 
     interval = 0.0025  # FIXME: Define the interval
     lat_grid = np.arange(lat_range[0], lat_range[1] + interval, interval)
     lon_grid = np.arange(lon_range[0], lon_range[1] + interval, interval)
 
     # 클로로필 전용 격자 에 맞추기  =============================================
-    assert os.path.exists("./data/chla_grided.pkl"), "chla_grided.pkl not found"
-    POC_3d_grid = joblib.load("./data/chla_grided.pkl")
+    assert os.path.exists("./data/chla_grid.npy"), "chla_grided.pkl not found"
+
+    lat_mesh, lon_mesh = np.load("./data/chla_grid.npy")
+    if not os.path.exists("./data/POC_grided.pkl"):
+
+        print("Grid matching starts !!!")
+
+        # allocate to the nearest grid
+        lat_alloc_idx = np.argmin(
+            np.abs(lat_rough.reshape(-1, 1) - lat_mesh[:, 0]), axis=1
+        )
+        lon_alloc_idx = np.argmin(
+            np.abs(lon_rough.reshape(-1, 1) - lon_mesh[0, :]), axis=1
+        )
+
+        # if multiple points are allocated to the same grid, take the average
+        data_3d_grid = np.full(
+            (len(dates_str), lat_mesh.shape[0], lon_mesh.shape[1]), np.nan
+        )
+        for idx_lat in range(lat_mesh.shape[0]):
+            for idx_lon in range(lon_mesh.shape[1]):
+
+                mask_lat = lat_alloc_idx == idx_lat
+                mask_lon = lon_alloc_idx == idx_lon
+                num_selected = mask_lat.sum() * mask_lon.sum()
+
+                if num_selected > 0:  # 자료가 하나라도 있으면 기록
+                    # RuntimeWarning: Mean of empty slice 뜨지만 nanmean이 꼭 필요함
+                    data_3d_grid[:, idx_lat, idx_lon] = np.nanmean(
+                        data_3d_Tintp[:, mask_lat, mask_lon], axis=1
+                    )
+
+        # grid가 전체 nan은 아닌지 등등 오류 체크
+        assert not np.all(np.isnan(data_3d_grid)), "전체 nan으로 채워졌음"
+
+        print(np.isnan(data_3d_grid).sum() / data_3d_grid.size * 100)
+        print(np.isnan(data_3d_Tintp).sum() / data_3d_Tintp.size * 100)
+
+        joblib.dump(data_3d_grid, "./data/POC_grided.pkl")
+    else:
+        data_3d_grid = joblib.load("./data/POC_grided.pkl")
 
     # after grid matching, draw the image
-    lat_grid_dup = np.tile(lat_grid, (POC_3d_grid.shape[2], 1)).T[::-1, :]
-    lon_grid_dup = np.tile(lon_grid, (POC_3d_grid.shape[1], 1))
     for idx, date in enumerate(dates_str):
+        if os.path.exists(
+            f"./outputs/satellite_image_processed/POC/{date}_POC_TimeItpGridMatch.png"
+        ):
+            continue
         target_date = pd.to_datetime(date)
         title = f'Grided POC for {target_date.strftime("%Y-%m-%d")}'
-        fname = f"./outputs/satellite_image_processed/POC/{date}_chl_TimeItpGridMatch.png"
-        draw_img(lat_grid_dup, lon_grid_dup, POC_3d_grid[idx, :], title, fname)
+        fname = (
+            f"./outputs/satellite_image_processed/POC/{date}_POC_TimeItpGridMatch.png"
+        )
+        draw_img(lat_grid, lon_grid, data_3d_grid[idx, :], title, fname)
     # exit()
 
     # 공간 보간 =================================================================
-    lat_grid_dup = np.tile(lat_grid, (POC_3d_grid.shape[2], 1)).T[::-1, :]
-    lon_grid_dup = np.tile(lon_grid, (POC_3d_grid.shape[1], 1))
-
     if not os.path.exists("./data/POC_interp_finished.pkl"):
         print("Spacial Interpolation starts !!!")
-        pool = Pool(10)  # 20으로 했을 때 9시간 소요
+
+        # dates_str = dates_str[:2]  # TODO FIXME debug용
+        pool = Pool(10)  #  FIXME 30 20으로 했을 때 9시간 소요
 
         results = pool.map(
             process_interpolate_space,
-            [(lat_grid, lon_grid, POC_3d_grid[idx]) for idx in range(len(dates_str))],
+            [(lat_grid, lon_grid, data_3d_grid[idx]) for idx in range(len(dates_str))],
         )
 
         data_SpaceIntp_whole = np.array([result for result in results])
@@ -234,10 +276,15 @@ if __name__ == "__main__":
 
     # crop, outlier 제거, 시간보간, 공간보간한 이미지 저장
     for idx, date in enumerate(dates_str):
+        if os.path.exists(
+            f"./outputs/satellite_image_processed/POC/{date}_POC_SpaceTimeItp.png"
+        ):
+            continue
+
         target_date = pd.to_datetime(date)
         title = f'SpatioTime-Interpolated POC for {target_date.strftime("%Y-%m-%d")}'
         fname = f"./outputs/satellite_image_processed/POC/{date}_POC_SpaceTimeItp.png"
-        poc = data_SpaceIntp_whole[idx]
-        draw_img(lat_grid_dup, lon_grid_dup, poc, title, fname)
+        data = data_SpaceIntp_whole[idx]
+        draw_img(lat_grid, lon_grid, data, title, fname)
 
     print("Processing finished well!")

@@ -178,17 +178,17 @@ if __name__ == "__main__":
         lat_rough = joblib.load("./data/PAR_lat_rough_crop.pkl")
         lon_rough = joblib.load("./data/PAR_lon_rough_crop.pkl")
 
-    # crop, outlier 제거, 시간보간한 이미지 저장
-    for idx, date in enumerate(dates_str):
-        if os.path.exists(
-            f"./outputs/satellite_image_processed/PAR/{date}_PAR_TimeItp.png"
-        ):
-            continue
-        target_date = pd.to_datetime(date)
-        title = f'Time-Interpolated PAR for {target_date.strftime("%Y-%m-%d")}'
-        fname = f"./outputs/satellite_image_processed/PAR/{date}_PAR_TimeItp.png"
-        data = data_3d_Tintp[idx]
-        draw_img(lat_rough, lon_rough, data, title, fname)
+    # # crop, outlier 제거, 시간보간한 이미지 저장
+    # for idx, date in enumerate(dates_str):
+    #     if os.path.exists(
+    #         f"./outputs/satellite_image_processed/PAR/{date}_PAR_TimeItp.png"
+    #     ):
+    #         continue
+    #     target_date = pd.to_datetime(date)
+    #     title = f'Time-Interpolated PAR for {target_date.strftime("%Y-%m-%d")}'
+    #     fname = f"./outputs/satellite_image_processed/PAR/{date}_PAR_TimeItp.png"
+    #     data = data_3d_Tintp[idx]
+    #     draw_img(lat_rough, lon_rough, data, title, fname)
 
     interval = 0.0025  # FIXME: Define the interval
     lat_grid = np.arange(lat_range[0], lat_range[1] + interval, interval)
@@ -237,17 +237,19 @@ if __name__ == "__main__":
     else:
         data_3d_grid = joblib.load("./data/PAR_grided.pkl")
 
-    # # after grid matching, draw the image
-    # for idx, date in enumerate(dates_str):
-    #     if os.path.exists(
-    #         f"./outputs/satellite_image_processed/PAR/{date}_PAR_TimeItpGridMatch.png"
-    #     ):
-    #         continue
-    #     target_date = pd.to_datetime(date)
-    #     title = f'Grided PAR for {target_date.strftime("%Y-%m-%d")}'
-    #     fname = f"./outputs/satellite_image_processed/PAR/{date}_PAR_TimeItpGridMatch.png"
-    #     draw_img(lat_grid, lon_grid, par_3d_grid[idx, :], title, fname)
-    # # exit()
+    # after grid matching, draw the image
+    for idx, date in enumerate(dates_str):
+        if os.path.exists(
+            f"./outputs/satellite_image_processed/PAR/{date}_PAR_TimeItpGridMatch.png"
+        ):
+            continue
+        target_date = pd.to_datetime(date)
+        title = f'Grided PAR for {target_date.strftime("%Y-%m-%d")}'
+        fname = (
+            f"./outputs/satellite_image_processed/PAR/{date}_PAR_TimeItpGridMatch.png"
+        )
+        draw_img(lat_grid, lon_grid, data_3d_grid[idx, :], title, fname)
+    # exit()
 
     # 공간 보간 =================================================================
     if not os.path.exists("./data/PAR_interp_finished.pkl"):
