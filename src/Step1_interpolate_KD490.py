@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 
 # 결과 시각화 (원하는 경우)
-from Step1_interpolate_kd_utils import (
+from Step1_interpolate_KD490_utils import (
     load_data,
     crop_by_masking_remove_outliers,
     interpolate_space,
@@ -184,13 +184,9 @@ if __name__ == "__main__":
     # for idx, date in enumerate(dates_str):
     #     target_date = pd.to_datetime(date)
     #     title = f'Time-Interpolated KD490 for {target_date.strftime("%Y-%m-%d")}'
-    #     fname = f"./outputs/satellite_image_processed/KD490/{date}_chl_TimeItp.png"
+    #     fname = f"./outputs/satellite_image_processed/KD490/{date}_KD490_TimeItp.png"
     #     kd490 = data_3d_Tintp[idx]
     #     draw_img(lat_rough, lon_rough, kd490, title, fname)
-
-    interval = 0.0025  # FIXME: Define the interval
-    lat_grid = np.arange(lat_range[0], lat_range[1] + interval, interval)
-    lon_grid = np.arange(lon_range[0], lon_range[1] + interval, interval)
 
     # 클로로필 전용 격자 에 맞추기  =============================================
     assert os.path.exists("./data/chla_grid.npy"), "chla_grided.pkl not found"
@@ -222,7 +218,7 @@ if __name__ == "__main__":
                 if num_selected > 0:  # 자료가 하나라도 있으면 기록
                     # RuntimeWarning: Mean of empty slice 뜨지만 nanmean이 꼭 필요함
                     data_3d_grid[:, idx_lat, idx_lon] = np.nanmean(
-                        data_3d_Tintp[:, mask_lat, mask_lon], axis=1
+                        data_3d_Tintp[:, mask_lat, :][:, :, mask_lon], axis=(1, 2)
                     )
 
         # grid가 전체 nan은 아닌지 등등 오류 체크
@@ -234,19 +230,21 @@ if __name__ == "__main__":
         joblib.dump(data_3d_grid, "./data/KD490_grided.pkl")
     else:
         data_3d_grid = joblib.load("./data/KD490_grided.pkl")
+        lat_mesh, lon_mesh = np.load("./data/chla_grid.npy")
+        
+    lat_grid = lat_mesh[:, 0]
+    lon_grid = lon_mesh[0, :]
 
     # after grid matching, draw the image
     for idx, date in enumerate(dates_str):
-        if os.path.exists(
-            f"./outputs/satellite_image_processed/KD490/{date}_KD490_TimeItpGridMatch.png"
-        ):
-            continue
+        # if os.path.exists(
+        #     f"./outputs/satellite_image_processed/KD490/{date}_KD490_TimeItpGridMatch.png"
+        # ):
+        #     continue
         target_date = pd.to_datetime(date)
         title = f'Grided KD490 for {target_date.strftime("%Y-%m-%d")}'
-        fname = (
-            f"./outputs/satellite_image_processed/KD490/{date}_KD490_TimeItpGridMatch.png"
-        )
-        draw_img(lat_grid, lon_grid, data_3d_grid[idx, :], title, fname)
+        fname = f"./outputs/satellite_image_processed/KD490/{date}_KD490_TimeItpGridMatch.png"
+        draw_img(lat_grid, lon_grid, data_3d_grid[idx, ...], title, fname)
     # exit()
 
     # 공간 보간 =================================================================
@@ -279,7 +277,9 @@ if __name__ == "__main__":
 
         target_date = pd.to_datetime(date)
         title = f'SpatioTime-Interpolated KD490 for {target_date.strftime("%Y-%m-%d")}'
-        fname = f"./outputs/satellite_image_processed/KD490/{date}_KD490_SpaceTimeItp.png"
+        fname = (
+            f"./outputs/satellite_image_processed/KD490/{date}_KD490_SpaceTimeItp.png"
+        )
         data = data_SpaceIntp_whole[idx]
         draw_img(lat_grid, lon_grid, data, title, fname)
 

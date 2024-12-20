@@ -183,17 +183,13 @@ if __name__ == "__main__":
         lat_rough = joblib.load("./data/SST_lat_rough_crop.pkl")
         lon_rough = joblib.load("./data/SST_lon_rough_crop.pkl")
 
-    # crop, outlier 제거, 시간보간한 이미지 저장
-    for idx, date in enumerate(dates_str):
-        target_date = pd.to_datetime(date)
-        title = f'Time-Interpolated SST for {target_date.strftime("%Y-%m-%d")}'
-        fname = f"./outputs/satellite_image_processed/SST/{date}_SST_TimeItp.png"
-        data = data_3d_Tintp[idx]
-        draw_img(lat_rough, lon_rough, data, title, fname)
-
-    interval = 0.0025  # FIXME: Define the interval
-    lat_grid = np.arange(lat_range[0], lat_range[1] + interval, interval)
-    lon_grid = np.arange(lon_range[0], lon_range[1] + interval, interval)
+    # # crop, outlier 제거, 시간보간한 이미지 저장
+    # for idx, date in enumerate(dates_str):
+    #     target_date = pd.to_datetime(date)
+    #     title = f'Time-Interpolated SST for {target_date.strftime("%Y-%m-%d")}'
+    #     fname = f"./outputs/satellite_image_processed/SST/{date}_SST_TimeItp.png"
+    #     data = data_3d_Tintp[idx]
+    #     draw_img(lat_rough, lon_rough, data, title, fname)
 
     # 클로로필 전용 격자 에 맞추기  =============================================
     assert os.path.exists("./data/chla_grid.npy"), "chla_grided.pkl not found"
@@ -225,7 +221,7 @@ if __name__ == "__main__":
                 if num_selected > 0:  # 자료가 하나라도 있으면 기록
                     # RuntimeWarning: Mean of empty slice 뜨지만 nanmean이 꼭 필요함
                     data_3d_grid[:, idx_lat, idx_lon] = np.nanmean(
-                        data_3d_Tintp[:, mask_lat, mask_lon], axis=1
+                        data_3d_Tintp[:, mask_lat, :][:, :, mask_lon], axis=(1, 2)
                     )
 
         # grid가 전체 nan은 아닌지 등등 오류 체크
@@ -237,13 +233,17 @@ if __name__ == "__main__":
         joblib.dump(data_3d_grid, "./data/SST_grided.pkl")
     else:
         data_3d_grid = joblib.load("./data/SST_grided.pkl")
+        lat_mesh, lon_mesh = np.load("./data/chla_grid.npy")
+        
+    lat_grid = lat_mesh[:, 0]
+    lon_grid = lon_mesh[0, :]
 
     # after grid matching, draw the image
     for idx, date in enumerate(dates_str):
-        if os.path.exists(
-            f"./outputs/satellite_image_processed/SST/{date}_SST_TimeItpGridMatch.png"
-        ):
-            continue
+        # if os.path.exists(
+        #     f"./outputs/satellite_image_processed/SST/{date}_SST_TimeItpGridMatch.png"
+        # ):
+        #     continue
         target_date = pd.to_datetime(date)
         title = f'Grided SST for {target_date.strftime("%Y-%m-%d")}'
         fname = (
