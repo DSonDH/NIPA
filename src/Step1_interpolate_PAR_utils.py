@@ -285,36 +285,28 @@ def interpolate_space(lat, lon, data):
     lat_grid, lon_grid = np.meshgrid(lat, lon, indexing="ij")
 
     # Perform local interpolation for each NaN point : 약 60초 소요
-    nan_indices = np.argwhere(np.isnan(data))
-
     data_new = data.copy()
-
-    if len(nan_indices) >= data.size // 2:
-        target_indices = np.argwhere(~np.isnan(data))
-    else:
-        target_indices = nan_indices
-
+    target_indices = np.argwhere(~np.isnan(data))
     for idx_lat, idx_lon in target_indices:
-        if np.isnan(data[idx_lat, idx_lon]):
 
-            # matrix boundary에 따른 범위 설정
-            lat_min = max(0, idx_lat - local_radius)
-            lat_max = min(lat.size - 1, idx_lat + local_radius)
-            lon_min = max(0, idx_lon - local_radius)
-            lon_max = min(lon.size - 1, idx_lon + local_radius)
+        # matrix boundary에 따른 범위 설정
+        lat_min = max(0, idx_lat - local_radius)
+        lat_max = min(lat.size - 1, idx_lat + local_radius)
+        lon_min = max(0, idx_lon - local_radius)
+        lon_max = min(lon.size - 1, idx_lon + local_radius)
 
-            local_mask = (
-                (lat_grid >= lat[lat_min])
-                & (lat_grid <= lat[lat_max])
-                & (lon_grid >= lon[lon_min])
-                & (lon_grid <= lon[lon_max])
-            )
-            local_data = data[local_mask]
+        local_mask = (
+            (lat_grid >= lat[lat_min])
+            & (lat_grid <= lat[lat_max])
+            & (lon_grid >= lon[lon_min])
+            & (lon_grid <= lon[lon_max])
+        )
+        local_data = data[local_mask]
 
-            if np.isnan(local_data).sum() == local_data.size:
-                continue
+        if np.isnan(local_data).sum() == local_data.size:
+            continue
 
-            data_new[idx_lat, idx_lon] = np.nanmean(local_data)
+        data_new[idx_lat, idx_lon] = np.nanmean(local_data)
 
     # 설계노트: 이걸 판단하는거는 torch dataloader에서 해도 늦지 않음.
     # 여기서 설레발 쳐봤자 나중에 고도화 할 때 또 엎어야할지도 모름.
