@@ -230,7 +230,7 @@ def crop_by_masking_remove_outliers(
     fname = f"./outputs/satellite_image_processed/PAR/{date}_PAR_original.png"
     if not os.path.exists("./outputs/satellite_image_processed/PAR"):
         os.makedirs("./outputs/satellite_image_processed/PAR")
-        
+
     draw_img(
         data_lat[cut_range[0][0] : cut_range[0][1]],
         data_lon[cut_range[1][0] : cut_range[1][1]],
@@ -280,7 +280,7 @@ def interpolate_space(lat, lon, data):
     assert lon.ndim == 1, "lon should be 1D array!"
     assert data.shape == (lat.size, lon.size), "Shape mismatch!"
 
-    local_radius = 10  # FIXME:
+    local_radius = 20  # FIXME:
 
     lat_grid, lon_grid = np.meshgrid(lat, lon, indexing="ij")
 
@@ -290,42 +290,31 @@ def interpolate_space(lat, lon, data):
     data_new = data.copy()
 
     if len(nan_indices) >= data.size // 2:
-        # Nan 넓은 구역을 제외하고 싶지만
-        # 해당 알고리즘을 섬세하게 구현할 시간이 없으므로 일단 패스
-        noNan_indices = np.argwhere(~np.isnan(data))
-        indices_lat_noNan = noNan_indices[:, 0]
-        indices_lon_noNan = noNan_indices[:, 1]
-        data_new = griddata(
-            (lon[indices_lon_noNan], lat[indices_lat_noNan]),
-            data[indices_lat_noNan, indices_lon_noNan],
-            (lon_grid, lat_grid),
-            method="linear",
-        )
-
+        target_indices = np.argwhere(~np.isnan(data))
     else:
         target_indices = nan_indices
 
-        for idx_lat, idx_lon in target_indices:
-            if np.isnan(data[idx_lat, idx_lon]):
+    for idx_lat, idx_lon in target_indices:
+        if np.isnan(data[idx_lat, idx_lon]):
 
-                # matrix boundary에 따른 범위 설정
-                lat_min = max(0, idx_lat - local_radius)
-                lat_max = min(lat.size - 1, idx_lat + local_radius)
-                lon_min = max(0, idx_lon - local_radius)
-                lon_max = min(lon.size - 1, idx_lon + local_radius)
+            # matrix boundary에 따른 범위 설정
+            lat_min = max(0, idx_lat - local_radius)
+            lat_max = min(lat.size - 1, idx_lat + local_radius)
+            lon_min = max(0, idx_lon - local_radius)
+            lon_max = min(lon.size - 1, idx_lon + local_radius)
 
-                local_mask = (
-                    (lat_grid >= lat[lat_min])
-                    & (lat_grid <= lat[lat_max])
-                    & (lon_grid >= lon[lon_min])
-                    & (lon_grid <= lon[lon_max])
-                )
-                local_data = data[local_mask]
+            local_mask = (
+                (lat_grid >= lat[lat_min])
+                & (lat_grid <= lat[lat_max])
+                & (lon_grid >= lon[lon_min])
+                & (lon_grid <= lon[lon_max])
+            )
+            local_data = data[local_mask]
 
-                if np.isnan(local_data).sum() == local_data.size:
-                    continue
+            if np.isnan(local_data).sum() == local_data.size:
+                continue
 
-                data_new[idx_lat, idx_lon] = np.nanmean(local_data)
+            data_new[idx_lat, idx_lon] = np.nanmean(local_data)
 
     # 설계노트: 이걸 판단하는거는 torch dataloader에서 해도 늦지 않음.
     # 여기서 설레발 쳐봤자 나중에 고도화 할 때 또 엎어야할지도 모름.

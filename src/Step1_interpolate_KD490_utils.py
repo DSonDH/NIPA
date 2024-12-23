@@ -282,7 +282,7 @@ def crop_by_masking_remove_outliers(
     return lat_crop_2d, lon_crop_2d, data_boxFilterd, None
 
 
-def interpolate_space(lat, lon, chla):
+def interpolate_space(lat, lon, data):
     """
     Perform spatial interpolation on the given CHLA data.
     lat: 1d ndarray (grid에 맞춰진 latitudes)
@@ -291,7 +291,7 @@ def interpolate_space(lat, lon, chla):
     """
     assert lat.ndim == 1, "lat should be 1D array!"
     assert lon.ndim == 1, "lon should be 1D array!"
-    assert chla.shape == (lat.size, lon.size), "Shape mismatch!"
+    assert data.shape == (lat.size, lon.size), "Shape mismatch!"
 
     # valid_mask = ~np.isnan(chla)
     # valid_lat = lat[valid_mask]
@@ -301,15 +301,22 @@ def interpolate_space(lat, lon, chla):
     #     points=(valid_lat, valid_lon), values=valid_chla, xi=(lat, lon), method=method
     # )
 
-    local_radius = 10  # FIXME:
+    local_radius = 20  # FIXME:
 
     lat_grid, lon_grid = np.meshgrid(lat, lon, indexing="ij")
 
     # Perform local interpolation for each NaN point : 약 60초 소요
-    nan_indices = np.argwhere(np.isnan(chla))
-    chla_new = chla.copy()
-    for idx_lat, idx_lon in nan_indices:
-        if np.isnan(chla[idx_lat, idx_lon]):
+    nan_indices = np.argwhere(np.isnan(data))
+
+    data_new = data.copy()
+
+    if len(nan_indices) >= data.size // 2:
+        target_indices = np.argwhere(~np.isnan(data))
+    else:
+        target_indices = nan_indices
+
+    for idx_lat, idx_lon in target_indices:
+        if np.isnan(data[idx_lat, idx_lon]):
 
             # matrix boundary에 따른 범위 설정
             lat_min = max(0, idx_lat - local_radius)
@@ -323,12 +330,12 @@ def interpolate_space(lat, lon, chla):
                 & (lon_grid >= lon[lon_min])
                 & (lon_grid <= lon[lon_max])
             )
-            local_chla = chla[local_mask]
+            local_data = data[local_mask]
 
-            if np.isnan(local_chla).sum() == local_chla.size:
+            if np.isnan(local_data).sum() == local_data.size:
                 continue
 
-            chla_new[idx_lat, idx_lon] = np.nanmean(local_chla)
+            data_new[idx_lat, idx_lon] = np.nanmean(local_data)
 
     # 설계노트: 이걸 판단하는거는 torch dataloader에서 해도 늦지 않음.
     # 여기서 설레발 쳐봤자 나중에 고도화 할 때 또 엎어야할지도 모름.
@@ -337,7 +344,7 @@ def interpolate_space(lat, lon, chla):
     #     print("Data points are less than 40% !!!")
     #     flag = False
 
-    return chla_new
+    return data_new
 
 
 def nanmean_filter(values):

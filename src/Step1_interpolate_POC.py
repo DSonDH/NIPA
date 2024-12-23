@@ -184,13 +184,13 @@ if __name__ == "__main__":
         lat_rough = joblib.load("./data/POC_lat_rough_crop.pkl")
         lon_rough = joblib.load("./data/POC_lon_rough_crop.pkl")
 
-    # crop, outlier 제거, 시간보간한 이미지 저장
-    for idx, date in enumerate(dates_str):
-        target_date = pd.to_datetime(date)
-        title = f'Time-Interpolated POC for {target_date.strftime("%Y-%m-%d")}'
-        fname = f"./outputs/satellite_image_processed/POC/{date}_POC_TimeItp.png"
-        poc = data_3d_Tintp[idx]
-        draw_img(lat_rough, lon_rough, poc, title, fname)
+    # # crop, outlier 제거, 시간보간한 이미지 저장
+    # for idx, date in enumerate(dates_str):
+    #     target_date = pd.to_datetime(date)
+    #     title = f'Time-Interpolated POC for {target_date.strftime("%Y-%m-%d")}'
+    #     fname = f"./outputs/satellite_image_processed/POC/{date}_POC_TimeItp.png"
+    #     poc = data_3d_Tintp[idx]
+    #     draw_img(lat_rough, lon_rough, poc, title, fname)
 
     # 클로로필 전용 격자 에 맞추기  =============================================
     assert os.path.exists("./data/chla_grid.npy"), "chla_grided.pkl not found"
@@ -239,19 +239,18 @@ if __name__ == "__main__":
     lat_grid = lat_mesh[:, 0]
     lon_grid = lon_mesh[0, :]
 
-    # after grid matching, draw the image
-    for idx, date in enumerate(dates_str):
-        # if os.path.exists(
-        #     f"./outputs/satellite_image_processed/POC/{date}_POC_TimeItpGridMatch.png"
-        # ):
-        #     continue
-        target_date = pd.to_datetime(date)
-        title = f'Grided POC for {target_date.strftime("%Y-%m-%d")}'
-        fname = (
-            f"./outputs/satellite_image_processed/POC/{date}_POC_TimeItpGridMatch.png"
-        )
-        draw_img(lat_grid, lon_grid, data_3d_grid[idx, :], title, fname)
-    # exit()
+    # # after grid matching, draw the image
+    # for idx, date in enumerate(dates_str):
+    #     # if os.path.exists(
+    #     #     f"./outputs/satellite_image_processed/POC/{date}_POC_TimeItpGridMatch.png"
+    #     # ):
+    #     #     continue
+    #     target_date = pd.to_datetime(date)
+    #     title = f'Grided POC for {target_date.strftime("%Y-%m-%d")}'
+    #     fname = (
+    #         f"./outputs/satellite_image_processed/POC/{date}_POC_TimeItpGridMatch.png"
+    #     )
+    #     draw_img(lat_grid, lon_grid, data_3d_grid[idx, :], title, fname)
 
     # 공간 보간 =================================================================
     if not os.path.exists("./data/POC_interp_finished.pkl"):
@@ -276,10 +275,10 @@ if __name__ == "__main__":
 
     # crop, outlier 제거, 시간보간, 공간보간한 이미지 저장
     for idx, date in enumerate(dates_str):
-        if os.path.exists(
-            f"./outputs/satellite_image_processed/POC/{date}_POC_SpaceTimeItp.png"
-        ):
-            continue
+        # if os.path.exists(
+        #     f"./outputs/satellite_image_processed/POC/{date}_POC_SpaceTimeItp.png"
+        # ):
+        #     continue
 
         target_date = pd.to_datetime(date)
         title = f'SpatioTime-Interpolated POC for {target_date.strftime("%Y-%m-%d")}'

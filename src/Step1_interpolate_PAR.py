@@ -249,7 +249,6 @@ if __name__ == "__main__":
             f"./outputs/satellite_image_processed/PAR/{date}_PAR_TimeItpGridMatch.png"
         )
         draw_img(lat_grid, lon_grid, data_3d_grid[idx, :], title, fname)
-    # exit()
 
     # 공간 보간 =================================================================
     if not os.path.exists("./data/PAR_interp_finished.pkl"):
@@ -274,10 +273,10 @@ if __name__ == "__main__":
 
     # crop, outlier 제거, 시간보간, 공간보간한 이미지 저장
     for idx, date in enumerate(dates_str):
-        if os.path.exists(
-            f"./outputs/satellite_image_processed/PAR/{date}_PAR_SpaceTimeItp.png"
-        ):
-            continue
+        # if os.path.exists(
+        #     f"./outputs/satellite_image_processed/PAR/{date}_PAR_SpaceTimeItp.png"
+        # ):
+        #     continue
 
         target_date = pd.to_datetime(date)
         title = f'SpatioTime-Interpolated PAR for {target_date.strftime("%Y-%m-%d")}'

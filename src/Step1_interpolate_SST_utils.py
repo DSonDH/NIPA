@@ -285,8 +285,15 @@ def interpolate_space(lat, lon, data):
 
     # Perform local interpolation for each NaN point : 약 60초 소요
     nan_indices = np.argwhere(np.isnan(data))
-    chla_new = data.copy()
-    for idx_lat, idx_lon in nan_indices:
+
+    data_new = data.copy()
+
+    if len(nan_indices) >= data.size // 2:
+        target_indices = np.argwhere(~np.isnan(data))
+    else:
+        target_indices = nan_indices
+
+    for idx_lat, idx_lon in target_indices:
         if np.isnan(data[idx_lat, idx_lon]):
 
             # matrix boundary에 따른 범위 설정
@@ -306,7 +313,7 @@ def interpolate_space(lat, lon, data):
             if np.isnan(local_data).sum() == local_data.size:
                 continue
 
-            chla_new[idx_lat, idx_lon] = np.nanmean(local_data)
+            data_new[idx_lat, idx_lon] = np.nanmean(local_data)
 
     # 설계노트: 이걸 판단하는거는 torch dataloader에서 해도 늦지 않음.
     # 여기서 설레발 쳐봤자 나중에 고도화 할 때 또 엎어야할지도 모름.
@@ -315,7 +322,7 @@ def interpolate_space(lat, lon, data):
     #     print("Data points are less than 40% !!!")
     #     flag = False
 
-    return chla_new
+    return data_new
 
 
 def save_crop_data_to_netcdf(target_file, output_file, lat_crop, lon_crop, data_crop):
