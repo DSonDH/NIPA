@@ -237,18 +237,18 @@ if __name__ == "__main__":
     lat_grid = lat_mesh[:, 0]
     lon_grid = lon_mesh[0, :]
 
-    # after grid matching, draw the image
-    for idx, date in enumerate(dates_str):
-        if os.path.exists(
-            f"./outputs/satellite_image_processed/PAR/{date}_PAR_TimeItpGridMatch.png"
-        ):
-            continue
-        target_date = pd.to_datetime(date)
-        title = f'Grided PAR for {target_date.strftime("%Y-%m-%d")}'
-        fname = (
-            f"./outputs/satellite_image_processed/PAR/{date}_PAR_TimeItpGridMatch.png"
-        )
-        draw_img(lat_grid, lon_grid, data_3d_grid[idx, :], title, fname)
+    # # after grid matching, draw the image
+    # for idx, date in enumerate(dates_str):
+    #     if os.path.exists(
+    #         f"./outputs/satellite_image_processed/PAR/{date}_PAR_TimeItpGridMatch.png"
+    #     ):
+    #         continue
+    #     target_date = pd.to_datetime(date)
+    #     title = f'Grided PAR for {target_date.strftime("%Y-%m-%d")}'
+    #     fname = (
+    #         f"./outputs/satellite_image_processed/PAR/{date}_PAR_TimeItpGridMatch.png"
+    #     )
+    #     draw_img(lat_grid, lon_grid, data_3d_grid[idx, :], title, fname)
 
     # 공간 보간 =================================================================
     if not os.path.exists("./data/PAR_interp_finished.pkl"):

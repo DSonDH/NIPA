@@ -257,7 +257,7 @@ if __name__ == "__main__":
         print("Spacial Interpolation starts !!!")
 
         # dates_str = dates_str[:2]  # TODO FIXME debug용
-        pool = Pool(1)  #  FIXME 30 20으로 했을 때 9시간 소요
+        pool = Pool(10)  #  FIXME 30 20으로 했을 때 9시간 소요
 
         results = pool.map(
             process_interpolate_space,

@@ -18,9 +18,9 @@ from multiprocessing import Pool
 
 
 def process_interpolate_space(args):
-    lat_grid, lon_grid, chla_3d_grid_sample = args
-    chla_SpaceIntp = interpolate_space(lat_grid, lon_grid, chla_3d_grid_sample)
-    return chla_SpaceIntp
+    lat_grid, lon_grid, data_3d_grid_sample = args
+    data_SpaceIntp = interpolate_space(lat_grid, lon_grid, data_3d_grid_sample)
+    return data_SpaceIntp
 
 
 if __name__ == "__main__":
@@ -231,7 +231,7 @@ if __name__ == "__main__":
     else:
         data_3d_grid = joblib.load("./data/KD490_grided.pkl")
         lat_mesh, lon_mesh = np.load("./data/chla_grid.npy")
-        
+
     lat_grid = lat_mesh[:, 0]
     lon_grid = lon_mesh[0, :]
 
@@ -245,15 +245,16 @@ if __name__ == "__main__":
     #     title = f'Grided KD490 for {target_date.strftime("%Y-%m-%d")}'
     #     fname = f"./outputs/satellite_image_processed/KD490/{date}_KD490_TimeItpGridMatch.png"
     #     draw_img(lat_grid, lon_grid, data_3d_grid[idx, ...], title, fname)
-    # # exit()
 
     # 공간 보간 =================================================================
     if not os.path.exists("./data/KD490_interp_finished.pkl"):
         print("Spacial Interpolation starts !!!")
 
-        # dates_str = dates_str[:2]  # TODO FIXME debug용
-        pool = Pool(10)  #  FIXME 30 20으로 했을 때 9시간 소요
+        # _idx = 10  # TODO FIXME debug용
+        # dates_str = [dates_str[_idx]]
+        # results = interpolate_space(lat_grid, lon_grid, data_3d_grid[_idx])
 
+        pool = Pool(10)  # FIXME 30 20으로 했을 때 9시간 소요
         results = pool.map(
             process_interpolate_space,
             [(lat_grid, lon_grid, data_3d_grid[idx]) for idx in range(len(dates_str))],

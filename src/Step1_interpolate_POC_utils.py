@@ -305,8 +305,8 @@ def interpolate_space(lat, lon, data):
         lon_max = min(lon.size - 1, idx_lon + local_radius)
 
         local_mask = (
-            (lat_grid >= lat[lat_min])
-            & (lat_grid <= lat[lat_max])
+            (lat_grid <= lat[lat_min])  # FIXME: lat이 내림차순이니깐 방향 반대
+            & (lat_grid >= lat[lat_max])  # FIXME: lat이 내림차순이니깐 방향 반대
             & (lon_grid >= lon[lon_min])
             & (lon_grid <= lon[lon_max])
         )
@@ -315,8 +315,7 @@ def interpolate_space(lat, lon, data):
         if np.isnan(local_data).sum() == local_data.size:
             continue
 
-        data_new[idx_lat, idx_lon] = np.nanmean(local_data)
-
+        data_new[local_mask] = np.nanmean(local_data)
     # 설계노트: 이걸 판단하는거는 torch dataloader에서 해도 늦지 않음.
     # 여기서 설레발 쳐봤자 나중에 고도화 할 때 또 엎어야할지도 모름.
     # flag = True
