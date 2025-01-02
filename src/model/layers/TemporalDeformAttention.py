@@ -4,8 +4,8 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 # from timm.models.layers import trunc_normal_
-from model.layers.weight_init import trunc_normal_
-from src.model.layers.MLP import MLP
+from .weight_init import trunc_normal_
+from .MLP import MLP
 
 
 def normal_init(module, mean=0, std=1, bias=0):

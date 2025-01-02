@@ -30,51 +30,6 @@ def get_index_of_matching_substring(keywords: List[str], pool: List[str]) -> Lis
     return indices
 
 
-def function_for_transferring_data(
-    X_tr: np.ndarray,
-    X_val: np.ndarray,
-    y_obs: np.ndarray,
-    train_idx: list,
-    valid_idx: list,
-    cfg: omegaconf,
-    typhoon_cols: list,
-    X_obs: pd.DataFrame,
-    y_te_dummy: pd.DataFrame,
-    X_te: np.ndarray,
-) -> None:
-    """다른사람에게 모델돌아가기 직전의 데이터를 넘겨줘야할 때 사용하는 함수"""
-    import joblib
-
-    X_trVal = np.concatenate([X_tr, X_val], axis=0)
-    y_trVal = y_obs.iloc[np.concatenate([train_idx, valid_idx])]
-
-    for tc in typhoon_cols:
-        cols = X_obs.columns[:-1].append(pd.Index([tc]))
-
-    df_XtrVal = pd.DataFrame(index=y_trVal.index, columns=cols)
-    df_XtrVal[:] = X_trVal
-    mode = "predict" if "predict" in cfg.exp_name else "reproduce"
-    joblib.dump(
-        {
-            "x": df_XtrVal,
-            "y": y_trVal,
-        },
-        f"data/processed/step2_meta/{mode}_{cfg.station}_{cfg.site}_XYTrainVal.pkl",
-    )
-
-    df_Xte = pd.DataFrame(index=y_te_dummy.index, columns=cols)
-    df_Xte[:] = X_te
-
-    joblib.dump(
-        {
-            "x": df_Xte,
-            "y": y_te_dummy,
-        },
-        f"data/processed/step2_meta/{mode}_{cfg.station}_{cfg.site}_XYTest.pkl",
-    )
-    return
-
-
 def get_best_model_results(
     cfg: OmegaConf, target_prefix: str = None, target_suffix: str = None
 ):

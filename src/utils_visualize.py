@@ -187,3 +187,7 @@ def draw_time_series_data_and_save(
     # TODO save도 따로 함수로 만들까 .. 저장할 개체, 저장 경로, dpi등 조절할게 나름 있는데
     plt.savefig(save_path, dpi=dpi)
     plt.close()
+
+
+def draw_sample_images():
+    ...

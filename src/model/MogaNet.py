@@ -18,41 +18,41 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from timm.data import IMAGENET_DEFAULT_MEAN, IMAGENET_DEFAULT_STD
-from timm.models.layers import trunc_normal_, DropPath
-from timm.models.registry import register_model
+# from timm.data import IMAGENET_DEFAULT_MEAN, IMAGENET_DEFAULT_STD
+# from timm.models.layers import trunc_normal_, DropPath
+# from timm.models.registry import register_model
 
-try:
-    from mmcv.runner import _load_checkpoint
-except ImportError:
-    print("If for dense prediction tasks, please install mmcv-full first.")
+# try:
+#     from mmcv.runner import _load_checkpoint
+# except ImportError:
+#     print("If for dense prediction tasks, please install mmcv-full first.")
 
-try:
-    from mmseg.models.builder import BACKBONES as seg_BACKBONES
-    from mmseg.utils import get_root_logger
+# try:
+#     from mmseg.models.builder import BACKBONES as seg_BACKBONES
+#     from mmseg.utils import get_root_logger
 
-    has_mmseg = True
-except ImportError:
-    print("If for semantic segmentation, please install mmsegmentation first.")
-    has_mmseg = False
+#     has_mmseg = True
+# except ImportError:
+#     print("If for semantic segmentation, please install mmsegmentation first.")
+#     has_mmseg = False
 
-try:
-    from mmdet.models.builder import BACKBONES as det_BACKBONES
-    from mmdet.utils import get_root_logger
+# try:
+#     from mmdet.models.builder import BACKBONES as det_BACKBONES
+#     from mmdet.utils import get_root_logger
 
-    has_mmdet = True
-except ImportError:
-    print("If for detection, please install mmdetection first.")
-    has_mmdet = False
+#     has_mmdet = True
+# except ImportError:
+#     print("If for detection, please install mmdetection first.")
+#     has_mmdet = False
 
-try:
-    from mmpose.models.builder import BACKBONES as pose_BACKBONES
-    from mmpose.utils import get_root_logger
+# try:
+#     from mmpose.models.builder import BACKBONES as pose_BACKBONES
+#     from mmpose.utils import get_root_logger
 
-    has_mmpose = True
-except ImportError:
-    print("If for detection, please install mmdetection first.")
-    has_mmpose = False
+#     has_mmpose = True
+# except ImportError:
+#     print("If for detection, please install mmdetection first.")
+#     has_mmpose = False
 
 
 def build_act_layer(act_type):

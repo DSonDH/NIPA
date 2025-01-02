@@ -4,9 +4,8 @@ __all__ = ["PatchTST"]
 from typing import Callable, Optional
 from torch import nn
 from torch import Tensor
-
-from src.model.layers.PatchTST_backbone import PatchTST_backbone
-from src.model.layers.PatchTST_layers import series_decomp
+from .layers.PatchTST_backbone import PatchTST_backbone
+from .layers.PatchTST_layers import series_decomp
 
 
 

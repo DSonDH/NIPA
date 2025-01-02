@@ -9,8 +9,8 @@ import torch.nn.functional as F
 import numpy as np
 
 # from collections import OrderedDict
-from src.model.layers.PatchTST_layers import *
-from src.model.layers.RevIN import RevIN
+from .PatchTST_layers import *
+from .RevIN import RevIN
 
 
 # Cell

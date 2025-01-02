@@ -234,7 +234,7 @@ if __name__ == "__main__":
     else:
         data_3d_grid = joblib.load("./data/SST_grided.pkl")
         lat_mesh, lon_mesh = np.load("./data/chla_grid.npy")
-        
+
     lat_grid = lat_mesh[:, 0]
     lon_grid = lon_mesh[0, :]
 

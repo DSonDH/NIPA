@@ -1,28 +1,26 @@
-exp_name: predict_end2end_patchTST_2023updated_48h_noSolar_TyphoonOnly
+exp_name: MogaNet_debug
 
 # GPU
 use_gpu: true # use gpu
 gpu_index: 1 # FIXME:
 use_multi_gpu: false # use multiple gpus
 # devices: 0 # device ids of multile gpus
-random_seed: 2024
+random_seed: 2025
 
 # fill_missing_modal: false  # TODO FIXME default: true 
 
 # frequently changing parameters
 on_debug: true  # FIXME: debug: dl tr, val 1epoch, n_trials 2회로 줄임
-stations: [
-  Incheon, 
-]
+sites: [Jeonnam]
 
-infer_hours: [range(1_48_1)] # FIXME: [0, range(1_24_1), range(1_48_1), range(1_72_1)]
-models: [patchtst] # FIXME [lgb, patchtst, lstm, deformtime, lightts, tide, fits]
+infer_hours: [range(1_3_1)] # FIXME: [0, range(1_24_1), range(1_48_1), range(1_72_1)]
+models: [MogaNet] # FIXME [MogaNet]
 
 test_with_GT: true
 n_trials: 10  # FIXME: default: 10, n_trials == 1 : single_trial
 
 # forecasting task setting
-seq_len: 49 # 25, 49, 73 input sequence length (lagging 포함 24 + 1)
+seq_len: 7 # 25, 49, 73 input sequence length (lagging 포함 24 + 1)
 label_len: 12 # start token length # vanilla transformer에서 사용하는 파라미터
 is_regressor: true
 num_class: 1
@@ -31,14 +29,14 @@ head_mechanism: once  # [once, chain, iterative]
 each_input_feature: false  # true: target과 동일한 feature만 입력으로 사용
 
 # experiment setting
-infer_features: [residual, ] # all, ap, ws, wh , residual  # wp, 
+infer_features: [chla, ] # all, ap, ws, wh , residual  # wp, 
 for_loop_items: [infer_features, models, infer_hours]
 time_interval: 60T
 experiment_start_date: 2013-01-01 00:00
 experiment_end_date: 2024-01-01 00:00 
 val_split_ratio: 5 # 1/N 의 N을 뜻함. default: 5 (20%)
 cv_periods: [
-  [2022-01-01 00:00, 2022-12-31 23:59],  # TODO 작년 실험과 비교하려고 test기간 고정
+  [2023-01-01 00:00, 2023-12-31 23:59],  # TODO 작년 실험과 비교하려고 test기간 고정
 ]
 
 # data loading related settings!
@@ -100,20 +98,19 @@ debug_N_trial: 2 # debug면 dl train, val 횟수 1회씩, n_trials 2회로 바�
 debug_N_epoch: 4
 debug_N_iter: 100
 
-input_features: [] # FIXME: [ap, ws, wh , rain, river, residual]
-input_feature_kor: [] # FIXME: [기압, 풍속, 파고, 강수량, 일사량, 강수위, residual]
+input_features: [chla, KD490, PAR, POC, SST]
 model_ai_type:
   ML: [cb, lgb, rf, xgb]
-  DL: [lstm, patchtst, transformer, lightts, deformtime, tide, fits]
+  DL: [LSTM, PatchTST, Transformer, LightTS, Deformtime, TiDE, FITS, MogaNet]
 
 metrics: 
   clsf: [ACC, PAG_macro, POD_macro, F1_macro]
-  rgrs: [mae, mse, rmse, rmse_24h, corr, r2, TWH_improvement_percentage]
+  rgrs: [mae, mse, rmse, corr, r2]
   rgrs_decimal_limit: 5
   clsf_decimal_limit: 3
 best_criteria:
   clsf: F1_macro
-  rgrs: rmse_24h
+  rgrs: rmse
 save_dir: ./results/${exp_name}
 
 # utils

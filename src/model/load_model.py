@@ -1,22 +1,23 @@
-import lightgbm
+# import lightgbm
 # import xgboost as xgb
 
 from omegaconf import OmegaConf
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
-from utils_ml import (
-    MyMultiOutputRegressor,
-    MyIterativeML,
-    MyRegressorChain,
-    MyClassifierChain,
-)
+
+# from utils_ml import (
+#     MyMultiOutputRegressor,
+#     MyIterativeML,
+#     MyRegressorChain,
+#     MyClassifierChain,
+# )
 from model import (
+    PatchTST,
     dnn,
     lstm,
     multimodal_fusion,
     ImageNetwork_using_torch_vision_backbone,
     # Xception,
-    patchTST,
     DeformTime,
     LightTS,
     TiDE,
@@ -36,33 +37,33 @@ def get_estimator(cfg: OmegaConf, _model_params: dict = None) -> object:
     if model_params is None:
         model_params = {}
 
-    if cfg.model_name == "rf":
-        if cfg.is_regressor:
-            ...
-        else:
-            return lightgbm.LGBMClassifier(
-                #  gbdt, traditional Gradient Boosting Decision Tree.
-                #  dart, Dropouts meet Multiple Additive Regression Trees.
-                #  goss, Gradient-based One-Side Sampling.
-                #  rf, Random Forest.
-                # is_unbalance = True,
-                # scale_pos_weight = weight,
-                **model_params,
-            )
+    # if cfg.model_name == "rf":
+    #     if cfg.is_regressor:
+    #         ...
+    #     else:
+    #         return lightgbm.LGBMClassifier(
+    #             #  gbdt, traditional Gradient Boosting Decision Tree.
+    #             #  dart, Dropouts meet Multiple Additive Regression Trees.
+    #             #  goss, Gradient-based One-Side Sampling.
+    #             #  rf, Random Forest.
+    #             # is_unbalance = True,
+    #             # scale_pos_weight = weight,
+    #             **model_params,
+    #         )
 
-    elif cfg.model_name == "lgb":
-        if cfg.is_regressor:
-            return lightgbm.LGBMRegressor(
-                # is_unbalance = True,
-                # scale_pos_weight = weight,
-                **model_params
-            )
-        else:
-            return lightgbm.LGBMClassifier(
-                # is_unbalance = True,
-                # scale_pos_weight = weight,
-                **model_params
-            )
+    # elif cfg.model_name == "lgb":
+    #     if cfg.is_regressor:
+    #         return lightgbm.LGBMRegressor(
+    #             # is_unbalance = True,
+    #             # scale_pos_weight = weight,
+    #             **model_params
+    #         )
+    #     else:
+    #         return lightgbm.LGBMClassifier(
+    #             # is_unbalance = True,
+    #             # scale_pos_weight = weight,
+    #             **model_params
+    #         )
 
     # elif cfg.model_name == "cb":
     #     return catboost.CatBoostClassifier(
@@ -82,7 +83,7 @@ def get_estimator(cfg: OmegaConf, _model_params: dict = None) -> object:
     #             **model_params,
     #         )
 
-    elif cfg.model_name == "dnn":
+    if cfg.model_name == "dnn":
         if cfg.is_regressor:
             assert False, "Write your elegant code here!"
         else:
@@ -127,7 +128,7 @@ def get_estimator(cfg: OmegaConf, _model_params: dict = None) -> object:
                 model_params, lstm_model, image_backbone_model
             )
 
-    elif cfg.model_name == "patchtst":
+    elif cfg.model_name == "PatchTST":
         assert cfg.is_regressor, "This model is only for regression task!"
         model_params.update({"pred_len": cfg.pred_len})
         model_params.update({"seq_len": cfg.seq_len})
@@ -137,29 +138,29 @@ def get_estimator(cfg: OmegaConf, _model_params: dict = None) -> object:
         ):  # TODO 왜 이 함수 안에서 만들었지 ?
             model_params.update({"mask_ratio": cfg.mask_ratio})
             # x에서 얼마만큼 masking해서 y를 만들지 비율
-        return patchTST.Model(DotDict(model_params))
+        return PatchTST.Model(DotDict(model_params))
 
-    elif cfg.model_name == "deformtime":
+    elif cfg.model_name == "DeformTime":
         assert cfg.is_regressor, "This model is only for regression task!"
         model_params.update({"pred_len": cfg.pred_len})
         model_params.update({"seq_len": cfg.seq_len})
         return DeformTime.Model(DotDict(model_params))
 
-    elif cfg.model_name == "lightts":
+    elif cfg.model_name == "LightTS":
         assert cfg.is_regressor, "This model is only for regression task!"
         model_params.update({"pred_len": cfg.pred_len})
         model_params.update({"seq_len": cfg.seq_len})
 
         return LightTS.Model(DotDict(model_params))
 
-    elif cfg.model_name == "tide":
+    elif cfg.model_name == "TiDE":
         assert cfg.is_regressor, "This model is only for regression task!"
         model_params.update({"pred_len": cfg.pred_len})
         model_params.update({"seq_len": cfg.seq_len})
 
         return TiDE.Model(DotDict(model_params))
 
-    elif cfg.model_name == "fits":
+    elif cfg.model_name == "FITS":
         assert cfg.is_regressor, "This model is only for regression task!"
         model_params.update({"pred_len": cfg.pred_len})
         model_params.update({"seq_len": cfg.seq_len})
@@ -170,41 +171,41 @@ def get_estimator(cfg: OmegaConf, _model_params: dict = None) -> object:
         assert 0, "Error in model.load_model.py: no such model name !"
 
 
-# load scikit-learn multi-output model
-def load_multioutput_ML(model_name: str, params: dict):
-    base_model = get_estimator(model_name, params)
-    # assert params["num_outputs"] > 1, "single output model should call get_estimator()!"
+# # load scikit-learn multi-output model
+# def load_multioutput_ML(model_name: str, params: dict):
+#     base_model = get_estimator(model_name, params)
+#     # assert params["num_outputs"] > 1, "single output model should call get_estimator()!"
 
-    return MyMultiOutputRegressor(base_model)
+#     return MyMultiOutputRegressor(base_model)
 
-    # if "rgrs" in model_name:
-    #     return MultiOutputRegressor(base_model)
-    # else:
-    #     return MultiOutputClassifier(base_model)
-
-
-def load_chain_ML(model_name: str, params: dict):
-    base_model = get_estimator(model_name, params)
-
-    if params["is_regressor"]:
-        return MyRegressorChain(base_model)
-    else:
-        return MyClassifierChain(base_model)
+#     # if "rgrs" in model_name:
+#     #     return MultiOutputRegressor(base_model)
+#     # else:
+#     #     return MultiOutputClassifier(base_model)
 
 
-def load_iterative_ML(model_name: str, params: dict):
-    base_model = get_estimator(model_name, params)
+# def load_chain_ML(model_name: str, params: dict):
+#     base_model = get_estimator(model_name, params)
 
-    return MyIterativeML(base_model)
+#     if params["is_regressor"]:
+#         return MyRegressorChain(base_model)
+#     else:
+#         return MyClassifierChain(base_model)
 
 
-# load scikit-learn pipeline
-def load_pipe(model_name: str, params: dict):
-    base_model = get_estimator(model_name, params)
+# def load_iterative_ML(model_name: str, params: dict):
+#     base_model = get_estimator(model_name, params)
 
-    pipe = make_pipeline(
-        StandardScaler(),
-        base_model,
-    )
+#     return MyIterativeML(base_model)
 
-    return pipe
+
+# # load scikit-learn pipeline
+# def load_pipe(model_name: str, params: dict):
+#     base_model = get_estimator(model_name, params)
+
+#     pipe = make_pipeline(
+#         StandardScaler(),
+#         base_model,
+#     )
+
+#     return pipe

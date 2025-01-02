@@ -63,13 +63,21 @@ class Dataset_NIPA(Dataset):
         self.cfg = cfg
         self.trValTe_idx = idx_TrValTe
         self.flag = flag
-        if hasattr(cfg, "clsfPretrain_gen_dataloader"):
-            self.clsfPretrain_gen_dataloader = cfg.clsfPretrain_gen_dataloader
-        else:
-            self.clsfPretrain_gen_dataloader = False
 
-        # 순서주의!
-        df = df.iloc[idx_TrValTe]
+        # TODO:FIXME:
+        chla
+        KD490
+        PAR
+        POC
+        SST
+        불러와서 (메모리 부족하겠지만)
+        데이터셋 X 구성하고, (결측이면?)
+        y도 구성하고 (결측이면?)
+        class weight policy도 설정하고
+        학습 수행
+        validation, test 로직 수정하기
+        
+
 
         if not is_equivalent_time_interval(df.index, pd.Timedelta(cfg.time_interval)):
             # 이제 22년을 test로 쓰고 나머지는 학습으로써서
@@ -102,16 +110,6 @@ class Dataset_NIPA(Dataset):
         # nan유무 관계없이 3d shape 만들어짐
         X_obs_2d = self.x
         self.time_indices_final = X_obs_2d.index
-
-        # xarray 쓰던 시절 (심지어 더 느림)
-        # X_obs_2d_dummy = X_obs_2d.copy()
-        # X_obs_2d_dummy.columns = get_multiColName_from_sinlgeCol(X_obs_2d.columns)
-        # xarray = X_obs_2d_dummy.stack(dropna=False).to_xarray().to_array()
-        # X_obs_3d_ = np.transpose(xarray.values, [1, 2, 0])
-        # X_obs_3d_ = X_obs_3d_[:, ::-1, :]  # 뒤집어줘야 시간순서 맞음!!
-        # cols_3d = list(xarray._indexes["variable"].to_pandas_index())
-        # X_obs_3d_ = X_obs_3d_.squeeze()
-
         feat_uniq = X_obs_2d.filter(like="lag00").columns
         cols_3d = [item.split("_")[0] for item in feat_uniq]
 
@@ -150,12 +148,6 @@ class Dataset_NIPA(Dataset):
                     mask_ultamite = mask & self.is_targetTime
                     self.class_weight[mask_ultamite] += magnitude
 
-        if self.cfg.is_diff_residual:
-            # self.y become y_diff
-            # if should be recovered using recover_diff_residual()
-            # which is using self.diff_base
-            self.__make_diff_residual()
-
         # 마무리: dataset에 쓸만한 property들 저장
         if isinstance(self.x, pd.DataFrame):
             self.cols_3d = cols_3d
@@ -168,61 +160,8 @@ class Dataset_NIPA(Dataset):
             self.y = self.y.values.astype(np.float32)
 
     def __calc_class_weight(self, df: pd.DataFrame):
-        """
-        weight의 의미가 ml, dl 다름
-            ml : tree 분기에 class weight를 주는 의미. label 0인 개체 weight 덜주기
-                (간접적으로 1가중치 주는것임)
-            dl :
-                1. 클래스 별 loss weight: 1을 틀리면 cost팍팍주기 (hparam으로 조절)
-                2. 클래스 1인 개체 더 많이 뽑기 : WeightedRandomSampler로
-                항 별로 정해질 값으로 조절됨
-                즉, ml보다 class imbalance 두배로 신경쓰긴 함. 오버피팅 조심할것!
-        """
-        assert self.cfg.give_weight_by.weight_style in [
-            "function",
-            "constant",
-            "noWeight",
-        ], "weight style is given wrong!"
-        # FIXME 하드코딩: residual만을 대상으로 코딩함.
-        # 미래 예측시간대의 residual 최댓값을 가중치 대상으로 삼음!
-        df = df.filter(like="residual")
-        df_target_value = pd.concat(
-            [
-                df.shift(periods=-int(pred), freq=self.cfg.time_interval).add_suffix(
-                    f"_future{int(pred):02d}"
-                )
-                for pred in self.cfg.infer_hour_decoded
-            ],
-            axis=1,  # column이 늘어남
-        )
-        df_target_value = df_target_value.fillna(0).abs()
-        target_value = np.nanmax(df_target_value.values, axis=1)
-
-        # give less weight in y==0 samples
-        class_weight = np.ones_like(df_target_value.iloc[:, 0])
-
-        threshold = self.cfg.give_weight_by.thresh_dict[self.cfg.infer_feature]
-        if self.cfg.give_weight_by.weight_style == "function":
-            value = np.clip(target_value - threshold, 0, None)
-            class_weight = value + 1
-            # class_weight = (
-            #     value + 1 / self.cfg.give_weight_by.weight
-            # ) * self.cfg.give_weight_by.weight
-            # class_weight = class_weight.clip(
-            #     1, self.cfg.give_weight_by.weight
-            # ).squeeze()
-
-        elif self.cfg.give_weight_by.weight_style == "constant":
-            mask = target_value > threshold
-            class_weight[mask] = self.cfg.give_weight_by.weight
-
-        elif self.cfg.give_weight_by.weight_style == "noWeight":
-            pass
-
-        assert len(df_target_value) == len(
-            class_weight
-        ), "class_weight length is wrong!"
-
+        """get class weight using ???"""
+        class_weight = 1  # FIXME: write your own code here
         return class_weight
 
     def get_class_weight(self) -> np.ndarray:
@@ -393,13 +332,6 @@ class Dataset_NIPA(Dataset):
     def __len__(self):
         return len(self.x)
 
-    def recover_TWH(self, data):
-        """TWH 원본 값으로 되돌리는 함수"""
-        # FIXME data가 diff_recover, inv_scaler 둘 다 처리된 상태여야 함!
-        # FIXME self.TWH_future가 diff, scaler 둘다 처리 안된건지 확인!
-        assert False, "check something!"
-        return data + self.TWH_future
-
 
 def data_provider(
     cfg: OmegaConf,
@@ -497,6 +429,7 @@ class Custom_kfold_CV:
         X: pd.DataFrame = None,
         y_dummy: pd.DataFrame = None,
     ) -> Generator[list, list, list]:
+        
         for period in self.cv_periods:
             test_mask = np.logical_and(period[0] <= indices, indices <= period[1])
 

@@ -18,10 +18,8 @@ from utils import (
     get_index_of_matching_substring,
 )
 from utils_preprocess import (
-    get_meteo_using_code,
     Custom_kfold_CV,
     data_provider,
-    preprocess_pipeline_HTY_and_save,
 )
 from model.load_model import get_estimator
 from utils_metrics import (
@@ -31,8 +29,7 @@ from utils_metrics import (
     merge_scores_allCV,
     is_improved_score,
 )
-from utils_visualize import draw_tr_val_curve, draw_timeseries_plots
-from scipy.fft import fft, fftfreq
+from utils_visualize import draw_tr_val_curve, draw_sample_images
 
 
 def pipeline_clsfPretrain(
@@ -566,8 +563,6 @@ def pipeline_DL_kfoldCV(
     """
     NIPA 사업을 위한 image based or multimodal 시공간 예측 학습 코드
     """
-    if data_df is not None:
-        assert data_df.dtypes.value_counts().size > 0, "No any feature is remained !"
     print("dl additional data processing start")
 
     # deep learning model loading preparation
@@ -668,7 +663,7 @@ def pipeline_DL_kfoldCV(
 
         # ⭐ self-supervised learning pipeline
         if cfg.is_selfsupervised or cfg.is_clsfPretrain:
-            print(f"{cfg.exp_name}, {cfg.station} ongoing...")
+            print(f"{cfg.exp_name}, {cfg.site} ongoing...")
 
             if cfg.is_selfsupervised:
                 # do SSL first, then do fine-tuning
@@ -1121,7 +1116,7 @@ def run_and_save_result(
 ) -> None:
     study = optuna.create_study(
         study_name=(
-            f"{cfg.station}_{cfg.site}_{cfg.infer_hour}_{cfg.infer_feature}_"
+            f"{cfg.site}_{cfg.infer_hour}_{cfg.infer_feature}_"
             + f"{cfg.model_name}_{cfg.roc}_{cfg.run_mode}"
         ),
         direction=cfg.direction,
@@ -1195,7 +1190,7 @@ def record_feature_importance(
     df_fi.importance = df_fi.importance / df_fi.importance.sum() * 100
     df_fi.sort_values(by="importance", ascending=False, inplace=True)
     df_fi.to_csv(
-        f"results/feature_importance/feature_importance_{cfg.station}_{cfg.exp_name}.csv"
+        f"results/feature_importance/feature_importance_{cfg.site}_{cfg.exp_name}.csv"
     )
 
     dict_sum = {}
@@ -1228,7 +1223,7 @@ def record_feature_importance(
         print(set(X_obs.columns) - set(items))
 
     df_fi_sum.to_csv(
-        f"results/feature_importance/feature_importance_sum_{cfg.station}_{cfg.exp_name}.csv"
+        f"results/feature_importance/feature_importance_sum_{cfg.site}_{cfg.exp_name}.csv"
     )
 
 
@@ -1374,10 +1369,7 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
     # load preprocessed(step1) data
     print(f"[trial #{trial_number}] \nstep1 data loading start")
 
-    if not os.path.exists(cfg.processed_obs_Xy_path):
-        print("Merged dataset do not exist. Preprocess first!")
-        preprocess_pipeline_HTY_and_save(cfg)
-
+    suffix = f"_{cfg.site}"
     # result save 저장 위치 설정
     if cfg.n_trials == 1:
         metrics_save_path = f"{cfg.log_path}/metrics{suffix}.yaml"
@@ -1386,6 +1378,9 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
         metrics_save_path = f"{cfg.log_path}/{trial_number}/metrics{suffix}.yaml"
         params_save_dir = f"{cfg.log_path}/{trial_number}/params{suffix}.yaml"
         cfg.params_save_dir = f"{cfg.log_path}/{trial_number}"
+
+    indices = pd.date_range(start="2019-01-01", end="2023-12-31", freq="D")
+    df_merged = pd.DataFrame([], index=indices)
 
     # ======== run kfold training, evaluation code ========
     print("custom cv start")
@@ -1438,9 +1433,9 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
             )
 
     # do visualize some time series results
-    if cfg.draw_timeseries_plots:
+    if cfg.draw_sample_images:
         print("drawing timeseries plots start")
-        draw_timeseries_plots(cfg, obs_infer_allCV)
+        draw_sample_images(cfg, obs_infer_allCV)
         print("drawing timeseries plots done")
 
     return scores_dict[cfg.best_criteria]
@@ -1566,278 +1561,3 @@ def select_DL_loss(cfg: OmegaConf, class_weight: list):
 
     else:
         raise ValueError
-
-
-def pipeline_ML_kfoldCV(
-    cfg: OmegaConf,
-    trial: optuna.trial._trial.Trial,
-    X_obs: pd.DataFrame,
-    y_obs: pd.DataFrame,
-    meta: dict,
-    cv: Custom_kfold_CV,
-    df_debug: pd.DataFrame,
-    trained_model: object = None,
-) -> tuple:
-    """
-    Kfold cross validation을 수행하는 함수
-    * Supervised learning으로, train set, validation set, test set 모두
-    * X와 y가 있다는 가정하에 구현한 코드임
-
-    외부에서 불러온 X_obs, y_obs, cv를 이용해 kfold cross validation을 수행하고,
-    성능을 평가하여 kfold cv를 수행하는 함수
-    ML모델은 2차원 입력자료를 받는 것으로 가정함
-    DL모델은 2차원 또는 3차원인데, HTY에서는 3차원을 가정함
-    """
-    assert (
-        X_obs is not None and y_obs is not None and cv is not None
-    ), "data X, y and cv object should not be None!"
-
-    assert X_obs.dtypes.value_counts().size > 0, "No any feature is remained !"
-    try:
-        assert ~np.isnan(X_obs).any(), "nan wasn't removed in X_obs!"
-        assert ~np.isnan(y_obs).any(), "nan wasn't removed in y_obs!"
-    except:
-        assert pd.isnull(X_obs).any().sum() == 0, "nan wasn't removed in X_obs!"
-        assert pd.isnull(y_obs).any().sum() == 0, "nan wasn't removed in y_obs!"
-
-    # # filter X_obs
-    # column_select = []
-    # for col in X_obs.columns:
-    #     for item in cfg.input_features:
-    #         if item in col:
-    #             column_select.append(col)
-    #             break
-    # X_obs = X_obs[column_select]
-
-    # if trained_model is None:
-    #     if cfg.n_trials == 1:
-    #         edited_params = cfg.default_params
-    #     else:
-    #         # new suggested hparams는 cv밖에서 만들어서 cv별 동일하게 적용
-    #         edited_params = edit_params_to_optuna_style(trial, cfg.tuning_params.copy())
-
-    #     edited_params.update(cfg.fixed_params)
-    #     edited_params["num_outputs"] = cfg.num_outputs
-    #     edited_params["is_regressor"] = cfg.is_regressor
-
-    # class_weight = get_class_weight(cfg, y_obs)
-
-    # fit_params = {}
-    # obs_infer_allCV = pd.DataFrame()
-    # scores_cv_list = []
-    # # iterate over split
-    # cv_idx = 0
-    # for train_idx, valid_idx, test_idx in cv.split_using_Xy(X_obs, y_obs):
-    #     cv_idx += 1
-
-    #     if cfg.is_regressor or ("xgb" in cfg.model_name):
-    #         X_tr = X_obs.iloc[train_idx].values
-    #         y_tr = y_obs.iloc[train_idx].values
-    #         X_val = X_obs.iloc[valid_idx].values
-    #         y_val = y_obs.iloc[valid_idx].values
-    #         X_te = X_obs.iloc[test_idx].values
-    #         y_te = y_obs.iloc[test_idx].values
-    #     else:
-    #         X_tr = X_obs.iloc[train_idx]
-    #         y_tr = y_obs.iloc[train_idx]
-    #         X_val = X_obs.iloc[valid_idx]
-    #         y_val = y_obs.iloc[valid_idx]
-    #         X_te = X_obs.iloc[test_idx]
-    #         y_te = y_obs.iloc[test_idx]
-
-    #     # extra original test label with timestamp, label name informations
-    #     y_te_dummy = y_obs.iloc[test_idx]
-    #     y_tr_dummy = y_obs.iloc[train_idx]
-
-    #     # distribution conversion
-    #     # transform도 cv evaluation loop 안에서 진행해야 독립적으로 생성됨.
-    #     assert X_tr.ndim == 2, "only 2d obs data is considered for ml"
-
-    #     transformer_stack = []  # scaler, distribution transformer
-    #     if cfg.scaler_type is not None:
-    #         scaler_path = f"{cfg.log_path}/scaler_X_cv{cv_idx}.h5"
-    #         is_scaler_exist = os.path.exists(scaler_path)
-
-    #         if is_scaler_exist:
-    #             fn_scale = joblib.load(scaler_path)
-
-    #         columns_X = list(X_obs.columns)
-    #         columns_y = list(y_obs.columns)
-    #         (fn_scale, X_tr, y_tr) = apply_Scaler_timeSeries_2D(
-    #             cfg,
-    #             X_tr,
-    #             columns_X,
-    #             y_tr,
-    #             columns_y,
-    #             given_scaler=fn_scale if is_scaler_exist else None,
-    #         )
-    #         (fn_scale, X_val, y_val) = apply_Scaler_timeSeries_2D(
-    #             cfg, X_val, columns_X, y_val, columns_y, given_scaler=fn_scale
-    #         )
-    #         (fn_scale, X_te, y_te) = apply_Scaler_timeSeries_2D(
-    #             cfg, X_te, columns_X, y_te, columns_y, given_scaler=fn_scale
-    #         )
-    #         transformer_stack.append(fn_scale)
-    #         if not is_scaler_exist:
-    #             joblib.dump(fn_scale, scaler_path)
-
-    #     # 전 step과의 차이를 입력/출력값으로 설정
-    #     if cfg.do_diff_input:
-    #         assert "reproduce" not in cfg.exp_name, "Non sensical experiment setting!"
-    #         idx = [
-    #             i
-    #             for i, item in enumerate(X_obs.filter(like="lag00").columns)
-    #             if cfg.infer_feature in item
-    #         ][0]
-
-    #         base_tr = np.expand_dims(X_tr[:, idx], axis=1)
-    #         base_val = np.expand_dims(X_val[:, idx], axis=1)
-    #         base_te = np.expand_dims(X_te[:, idx], axis=1)
-
-    #         # y_tr_pad = np.pad(y_tr, ((0, 0), (1, 0)), constant_values=0)  # 위, 아래, 좌, 우
-    #         y_tr_pad = np.concatenate([base_tr, y_tr], axis=1)
-    #         y_tr = np.diff(y_tr_pad, axis=1)
-
-    #         y_val_pad = np.concatenate([base_val, y_val], axis=1)
-    #         y_val = np.diff(y_val_pad, axis=1)
-
-    #         """ TODO 나중에 프로젝트 구현할 때 필요한 정보
-    #         time series forecasting :
-    #             X_tr, y_tr, X_val, y_val, X_te, y_te 모두 diff 계산.
-    #         multi-output regression :
-    #             lagging 변수만 diff 계산
-    #         """
-    #     else:
-    #         y_tr = y_tr.squeeze()
-    #         y_val = y_val.squeeze()
-
-    #     # typhoon 정보 나중에 합침. 시계열 처리 편할려고 빼놨으니
-    #     # 이 정보는 scaler적용이 안되야 하므로 scaler 작업 이후에 여기서 추가함.
-    #     typhoon_cols = [item for item in meta.keys() if "typhoon" in item]
-    #     for typhoon_col in typhoon_cols:
-    #         X_tr = np.append(
-    #             X_tr,
-    #             np.expand_dims(meta[typhoon_col].iloc[train_idx].values, axis=1),
-    #             axis=1,
-    #         )
-    #         X_val = np.append(
-    #             X_val,
-    #             np.expand_dims(meta[typhoon_col].iloc[valid_idx].values, axis=1),
-    #             axis=1,
-    #         )
-    #         X_te = np.append(
-    #             X_te,
-    #             np.expand_dims(meta[typhoon_col].iloc[test_idx].values, axis=1),
-    #             axis=1,
-    #         )
-
-    #         typhoon_info = pd.Series(
-    #             index=X_obs.index,
-    #             data=meta[typhoon_col].copy().values,
-    #             name=typhoon_col,
-    #         )  # returning-a-view-versus-a-copy warining없애려고 이짓 함...
-    #         X_obs = pd.concat([X_obs, typhoon_info], axis=1)
-
-    #     # fit 과정에 사용할 값들 적용
-    #     fit_params["sample_weight"] = class_weight[train_idx]
-    #     fit_params["eval_set"] = [(X_val, y_val)]
-    #     if not cfg.watch_validation_log_ml:
-    #         if cfg.model_name == "lgb":
-    #             fit_params["callbacks"] = [log_evaluation(-1)]
-    #         elif cfg.model_name == "xgb":
-    #             fit_params[f"verbose"] = False
-
-    #     # load model and try training from scratch!
-    #     if cfg.head_mechanism == "iterative":
-    #         model = load_iterative_ML(cfg.model_name, edited_params)
-
-    #     elif cfg.head_mechanism == "chain":
-    #         model = load_chain_ML(cfg.model_name, edited_params)
-
-    #     elif (
-    #         cfg.num_outputs > 1 or isinstance(cfg.infer_hour, str)
-    #     ) and cfg.head_mechanism == "once":
-    #         model = load_multioutput_ML(cfg.model_name, edited_params)
-
-    #     else:
-    #         model = get_estimator(cfg.model_name, edited_params)
-    #         # model = load_pipe(cfg.model_name, edited_params)
-
-    #     # multi-output은 단순히 output별로 모델 만들어 한번에 가지고 있다가 병렬처리하는 개념임
-    #     try:
-    #         model.fit(X_tr, y_tr, **fit_params)
-    #     except:
-    #         # error message
-    #         # File "/home/sdh/miniconda3/envs/hty/lib/python3.9/site-packages/lightgbm/basic.py", line 237, in _safe_call
-    #         # raise LightGBMError(_LIB.LGBM_GetLastError().decode('utf-8'))
-    #         # lightgbm.basic.LightGBMError: Check failed: (best_split_info.left_count) > (0) at /__w/1/s/lightgbm-python/src/treelearner/serial_tree_learner.cpp, line 845 .
-    #         print("ML learning got error! skip this case")
-    #         return df_debug, {cfg.best_criteria: np.inf}, obs_infer_allCV, model
-
-    #     if cfg.check_feature_importance:
-    #         record_feature_importance(cfg, X_obs, model, typhoon_cols)
-
-    #     if cfg.analyze_trainSet:
-    #         # training이라도 제대로 됬는지 확인하기위해
-    #         infer_te = model.predict(np.concatenate([X_tr, X_val], axis=0))
-    #         y_te = np.concatenate([y_tr, y_val], axis=0)
-    #         y_te_dummy = y_obs.iloc[np.concatenate([train_idx, valid_idx])]
-    #         # !! 이거 train, valid 합치면서 instance의 시간순서는 꼬이게 됨.
-    #         # 그래서 나중에 시간 순서 조심해야함
-    #         if cfg.do_diff_input:
-    #             base_te = np.concatenate([base_tr, base_val], axis=0)
-    #     else:
-    #         infer_te = model.predict(X_te)
-
-    #     # test result sanity check
-    #     if cfg.is_timeseries_forecast:
-    #         assert (
-    #             infer_te.ndim == 3 if cfg.num_outputs > 1 else 2
-    #         ), "Invalid test result shape!"
-    #     else:
-    #         assert (
-    #             infer_te.ndim == 2 if cfg.num_outputs > 1 else 1
-    #         ), "Invalid test result shape!"
-
-    #     if cfg.do_diff_input:
-    #         infer_te_dummy = infer_te
-    #         infer_te_cumsum = np.cumsum(infer_te_dummy, axis=1)
-    #         infer_te = infer_te_cumsum + base_te
-
-    #     # inverse transform scaler 먼저, dist_transform 나중에 하도록 구현하기
-    #     for _ in range(len(transformer_stack)):
-    #         # y 가 single feature이고, X안에 있는 특징이라는 가정.
-    #         # FIXME y_obs라는 dataFrame을 가지고 있어서 망정이지,
-    #         # 원래는 y_te를 inverse_scaling해서 써야함.
-    #         # 그리고, 현재 y_te는 스케일링된 상태임. 다시 돌려놔야함
-    #         infer_te = apply_inverse_transform_each_feature(
-    #             transformer_stack.pop(-1), infer_te, y_obs.columns
-    #         )
-
-    #     obs = y_te_dummy.values
-    #     # calculate metrics of one CV
-    #     # 학습과정에서는 GT가 있는 학습이라는 가정하에 돌아감!
-    #     scores = calculate_metrics_regression(gt=obs, infer=infer_te)
-    #     scores_cv_list.append(scores)
-
-    #     # update df_debug of one CV
-    #     for_debug_record = {"name": f"{cfg.station}_{cfg.infer_hour}H_cv{cv_idx}"}
-    #     for_debug_record.update(scores)
-    #     df_debug = pd.concat(
-    #         [df_debug, pd.DataFrame([for_debug_record])], ignore_index=True
-    #     )
-
-    #     obs_infer_allCV = record_obs_infer_allCV(
-    #         cfg, y_te_dummy, infer_te, obs_infer_allCV, cv_idx
-    #     )
-
-    #     # kfold를 더 이상 돌지 않음. 1fold 돌기로 되어있으면 달라지는건 없음.
-    #     if scores["mae"] >= 100.0:
-    #         print("performance not good !! do ML early stop !!")
-    #         break
-
-    # # k fold evaluation done. merge cross validation results.
-    # scores_allCV_dict = merge_scores_allCV(list(scores.keys()), scores_cv_list, cfg)
-
-    # # 조금 지저분하긴한데, 이렇게 쓰는게 함수 재활용 측면에서 좋음
-    # return df_debug, scores_allCV_dict, obs_infer_allCV, model

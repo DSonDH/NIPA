@@ -1,8 +1,8 @@
 import torch
 from torch import nn
 
-from src.model.layers.TemporalDeformAttention import Encoder, CrossDeformAttn
-from src.model.layers.Embed import Deform_Temporal_Embedding, Local_Temporal_Embedding
+from model.layers.TemporalDeformAttention import Encoder, CrossDeformAttn
+from model.layers.Embed import Deform_Temporal_Embedding, Local_Temporal_Embedding
 from math import ceil
 
 
