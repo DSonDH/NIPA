@@ -1,27 +1,10 @@
-# import lightgbm
-# import xgboost as xgb
-
 from omegaconf import OmegaConf
-from sklearn.pipeline import make_pipeline
-from sklearn.preprocessing import StandardScaler
-
-# from utils_ml import (
-#     MyMultiOutputRegressor,
-#     MyIterativeML,
-#     MyRegressorChain,
-#     MyClassifierChain,
-# )
 from model import (
-    PatchTST,
     dnn,
     lstm,
     multimodal_fusion,
     ImageNetwork_using_torch_vision_backbone,
-    # Xception,
-    DeformTime,
-    LightTS,
-    TiDE,
-    FITS,
+    MogaNet,
 )
 from utils import DotDict
 from copy import deepcopy
@@ -36,52 +19,6 @@ def get_estimator(cfg: OmegaConf, _model_params: dict = None) -> object:
 
     if model_params is None:
         model_params = {}
-
-    # if cfg.model_name == "rf":
-    #     if cfg.is_regressor:
-    #         ...
-    #     else:
-    #         return lightgbm.LGBMClassifier(
-    #             #  gbdt, traditional Gradient Boosting Decision Tree.
-    #             #  dart, Dropouts meet Multiple Additive Regression Trees.
-    #             #  goss, Gradient-based One-Side Sampling.
-    #             #  rf, Random Forest.
-    #             # is_unbalance = True,
-    #             # scale_pos_weight = weight,
-    #             **model_params,
-    #         )
-
-    # elif cfg.model_name == "lgb":
-    #     if cfg.is_regressor:
-    #         return lightgbm.LGBMRegressor(
-    #             # is_unbalance = True,
-    #             # scale_pos_weight = weight,
-    #             **model_params
-    #         )
-    #     else:
-    #         return lightgbm.LGBMClassifier(
-    #             # is_unbalance = True,
-    #             # scale_pos_weight = weight,
-    #             **model_params
-    #         )
-
-    # elif cfg.model_name == "cb":
-    #     return catboost.CatBoostClassifier(
-    #         # class_weights = [1, weight],
-    #         **model_params,
-    #     )
-
-    # elif cfg.model_name == "xgb":
-    #     if cfg.is_regressor:
-    #         return xgb.XGBRegressor(
-    #             # scale_pos_weight = weight,
-    #             **model_params,
-    #         )
-    #     else:
-    #         return xgb.XGBClassifier(
-    #             # scale_pos_weight = weight,
-    #             **model_params,
-    #         )
 
     if cfg.model_name == "dnn":
         if cfg.is_regressor:
@@ -128,44 +65,12 @@ def get_estimator(cfg: OmegaConf, _model_params: dict = None) -> object:
                 model_params, lstm_model, image_backbone_model
             )
 
-    elif cfg.model_name == "PatchTST":
-        assert cfg.is_regressor, "This model is only for regression task!"
-        model_params.update({"pred_len": cfg.pred_len})
-        model_params.update({"seq_len": cfg.seq_len})
-        if (
-            hasattr(model_params, "is_selfsupervised")
-            and model_params["is_selfsupervised"]
-        ):  # TODO 왜 이 함수 안에서 만들었지 ?
-            model_params.update({"mask_ratio": cfg.mask_ratio})
-            # x에서 얼마만큼 masking해서 y를 만들지 비율
-        return PatchTST.Model(DotDict(model_params))
-
-    elif cfg.model_name == "DeformTime":
-        assert cfg.is_regressor, "This model is only for regression task!"
-        model_params.update({"pred_len": cfg.pred_len})
-        model_params.update({"seq_len": cfg.seq_len})
-        return DeformTime.Model(DotDict(model_params))
-
-    elif cfg.model_name == "LightTS":
+    elif cfg.model_name == "MogaNet":
         assert cfg.is_regressor, "This model is only for regression task!"
         model_params.update({"pred_len": cfg.pred_len})
         model_params.update({"seq_len": cfg.seq_len})
 
-        return LightTS.Model(DotDict(model_params))
-
-    elif cfg.model_name == "TiDE":
-        assert cfg.is_regressor, "This model is only for regression task!"
-        model_params.update({"pred_len": cfg.pred_len})
-        model_params.update({"seq_len": cfg.seq_len})
-
-        return TiDE.Model(DotDict(model_params))
-
-    elif cfg.model_name == "FITS":
-        assert cfg.is_regressor, "This model is only for regression task!"
-        model_params.update({"pred_len": cfg.pred_len})
-        model_params.update({"seq_len": cfg.seq_len})
-
-        return FITS.Model(DotDict(model_params))
+        return MogaNet.MogaNet(DotDict(model_params))
 
     else:
         assert 0, "Error in model.load_model.py: no such model name !"

@@ -54,6 +54,17 @@ import torch.nn.functional as F
 #     print("If for detection, please install mmdetection first.")
 #     has_mmpose = False
 
+DEFAULT_CROP_PCT = 0.875
+DEFAULT_CROP_MODE = "center"
+IMAGENET_DEFAULT_MEAN = (0.485, 0.456, 0.406)
+IMAGENET_DEFAULT_STD = (0.229, 0.224, 0.225)
+IMAGENET_INCEPTION_MEAN = (0.5, 0.5, 0.5)
+IMAGENET_INCEPTION_STD = (0.5, 0.5, 0.5)
+IMAGENET_DPN_MEAN = (124 / 255, 117 / 255, 104 / 255)
+IMAGENET_DPN_STD = tuple([1 / (0.0167 * 255)] * 3)
+OPENAI_CLIP_MEAN = (0.48145466, 0.4578275, 0.40821073)
+OPENAI_CLIP_STD = (0.26862954, 0.26130258, 0.27577711)
+
 
 def build_act_layer(act_type):
     """Build activation layer."""
@@ -618,6 +629,7 @@ class MogaNet(nn.Module):
 
     def __init__(
         self,
+        cfg: dict,
         arch="tiny",
         in_channels=3,
         num_classes=1000,
@@ -646,6 +658,8 @@ class MogaNet(nn.Module):
         **kwargs,
     ):
         super().__init__()
+
+        self.cfg = cfg
 
         if isinstance(arch, str):
             arch = arch.lower()
@@ -895,144 +909,145 @@ default_cfgs = {
     "moganet_xl": _cfg(crop_pct=0.9),
 }
 
-model_urls = {
-    "moganet_xtiny_1k": "https://github.com/Westlake-AI/MogaNet/releases/download/moganet-in1k-weights/moganet_xtiny_sz224_8xbs128_ep300.pth.tar",
-    "moganet_xtiny_1k_sz256": "https://github.com/Westlake-AI/MogaNet/releases/download/moganet-in1k-weights/moganet_xtiny_sz256_8xbs128_ep300.pth.tar",
-    "moganet_tiny_1k": "https://github.com/Westlake-AI/MogaNet/releases/download/moganet-in1k-weights/moganet_tiny_sz224_8xbs128_ep300.pth.tar",
-    "moganet_tiny_1k_sz256": "https://github.com/Westlake-AI/MogaNet/releases/download/moganet-in1k-weights/moganet_tiny_sz256_8xbs128_ep300.pth.tar",
-    "moganet_small_1k": "https://github.com/Westlake-AI/MogaNet/releases/download/moganet-in1k-weights/moganet_small_sz224_8xbs128_ep300.pth.tar",
-    "moganet_base_1k": "https://github.com/Westlake-AI/MogaNet/releases/download/moganet-in1k-weights/moganet_base_sz224_8xbs128_ep300.pth.tar",
-    "moganet_large_1k": "https://github.com/Westlake-AI/MogaNet/releases/download/moganet-in1k-weights/moganet_large_sz224_8xbs64_ep300.pth.tar",
-    "moganet_xlarge_1k": "https://github.com/Westlake-AI/MogaNet/releases/download/moganet-in1k-weights/moganet_xlarge_sz224_8xbs64_ep300.pth.tar",
-}
+# # TODO:FIXME: 아래 모델 pre-trained weight 불러오는거 반영하기?
+# model_urls = {
+#     "moganet_xtiny_1k": "https://github.com/Westlake-AI/MogaNet/releases/download/moganet-in1k-weights/moganet_xtiny_sz224_8xbs128_ep300.pth.tar",
+#     "moganet_xtiny_1k_sz256": "https://github.com/Westlake-AI/MogaNet/releases/download/moganet-in1k-weights/moganet_xtiny_sz256_8xbs128_ep300.pth.tar",
+#     "moganet_tiny_1k": "https://github.com/Westlake-AI/MogaNet/releases/download/moganet-in1k-weights/moganet_tiny_sz224_8xbs128_ep300.pth.tar",
+#     "moganet_tiny_1k_sz256": "https://github.com/Westlake-AI/MogaNet/releases/download/moganet-in1k-weights/moganet_tiny_sz256_8xbs128_ep300.pth.tar",
+#     "moganet_small_1k": "https://github.com/Westlake-AI/MogaNet/releases/download/moganet-in1k-weights/moganet_small_sz224_8xbs128_ep300.pth.tar",
+#     "moganet_base_1k": "https://github.com/Westlake-AI/MogaNet/releases/download/moganet-in1k-weights/moganet_base_sz224_8xbs128_ep300.pth.tar",
+#     "moganet_large_1k": "https://github.com/Westlake-AI/MogaNet/releases/download/moganet-in1k-weights/moganet_large_sz224_8xbs64_ep300.pth.tar",
+#     "moganet_xlarge_1k": "https://github.com/Westlake-AI/MogaNet/releases/download/moganet-in1k-weights/moganet_xlarge_sz224_8xbs64_ep300.pth.tar",
+# }
 
 
-@register_model
-def moganet_xtiny(pretrained=False, **kwargs):
-    model = MogaNet(arch="x-tiny", **kwargs)
-    model.default_cfg = default_cfgs["moganet_xt"]
-    if pretrained:
-        url = model_urls["moganet_xtiny_1k"]
-        checkpoint = torch.hub.load_state_dict_from_url(
-            url=url, map_location="cpu", check_hash=True
-        )
-        model.load_state_dict(checkpoint["state_dict"])
-    return model
+# @register_model
+# def moganet_xtiny(pretrained=False, **kwargs):
+#     model = MogaNet(arch="x-tiny", **kwargs)
+#     model.default_cfg = default_cfgs["moganet_xt"]
+#     if pretrained:
+#         url = model_urls["moganet_xtiny_1k"]
+#         checkpoint = torch.hub.load_state_dict_from_url(
+#             url=url, map_location="cpu", check_hash=True
+#         )
+#         model.load_state_dict(checkpoint["state_dict"])
+#     return model
 
 
-@register_model
-def moganet_tiny(pretrained=False, **kwargs):
-    model = MogaNet(arch="tiny", **kwargs)
-    model.default_cfg = default_cfgs["moganet_t"]
-    if pretrained:
-        url = model_urls["moganet_tiny_1k"]
-        checkpoint = torch.hub.load_state_dict_from_url(
-            url=url, map_location="cpu", check_hash=True
-        )
-        model.load_state_dict(checkpoint["state_dict"])
-    return model
+# @register_model
+# def moganet_tiny(pretrained=False, **kwargs):
+#     model = MogaNet(arch="tiny", **kwargs)
+#     model.default_cfg = default_cfgs["moganet_t"]
+#     if pretrained:
+#         url = model_urls["moganet_tiny_1k"]
+#         checkpoint = torch.hub.load_state_dict_from_url(
+#             url=url, map_location="cpu", check_hash=True
+#         )
+#         model.load_state_dict(checkpoint["state_dict"])
+#     return model
 
 
-@register_model
-def moganet_tiny_sz256(pretrained=False, **kwargs):
-    model = MogaNet(arch="tiny", **kwargs)
-    model.default_cfg = default_cfgs["moganet_t"]
-    if pretrained:
-        url = model_urls["moganet_tiny_1k_sz256"]
-        checkpoint = torch.hub.load_state_dict_from_url(
-            url=url, map_location="cpu", check_hash=True
-        )
-        model.load_state_dict(checkpoint["state_dict"])
-    return model
+# @register_model
+# def moganet_tiny_sz256(pretrained=False, **kwargs):
+#     model = MogaNet(arch="tiny", **kwargs)
+#     model.default_cfg = default_cfgs["moganet_t"]
+#     if pretrained:
+#         url = model_urls["moganet_tiny_1k_sz256"]
+#         checkpoint = torch.hub.load_state_dict_from_url(
+#             url=url, map_location="cpu", check_hash=True
+#         )
+#         model.load_state_dict(checkpoint["state_dict"])
+#     return model
 
 
-@register_model
-def moganet_small(pretrained=False, **kwargs):
-    model = MogaNet(arch="small", **kwargs)
-    model.default_cfg = default_cfgs["moganet_s"]
-    if pretrained:
-        url = model_urls["moganet_small_1k"]
-        checkpoint = torch.hub.load_state_dict_from_url(
-            url=url, map_location="cpu", check_hash=True
-        )
-        model.load_state_dict(checkpoint["state_dict"])
-    return model
+# @register_model
+# def moganet_small(pretrained=False, **kwargs):
+#     model = MogaNet(arch="small", **kwargs)
+#     model.default_cfg = default_cfgs["moganet_s"]
+#     if pretrained:
+#         url = model_urls["moganet_small_1k"]
+#         checkpoint = torch.hub.load_state_dict_from_url(
+#             url=url, map_location="cpu", check_hash=True
+#         )
+#         model.load_state_dict(checkpoint["state_dict"])
+#     return model
 
 
-@register_model
-def moganet_base(pretrained=False, **kwargs):
-    model = MogaNet(arch="base", **kwargs)
-    model.default_cfg = default_cfgs["moganet_b"]
-    if pretrained:
-        url = model_urls["moganet_base_1k"]
-        checkpoint = torch.hub.load_state_dict_from_url(
-            url=url, map_location="cpu", check_hash=True
-        )
-        model.load_state_dict(checkpoint["state_dict"])
-    return model
+# @register_model
+# def moganet_base(pretrained=False, **kwargs):
+#     model = MogaNet(arch="base", **kwargs)
+#     model.default_cfg = default_cfgs["moganet_b"]
+#     if pretrained:
+#         url = model_urls["moganet_base_1k"]
+#         checkpoint = torch.hub.load_state_dict_from_url(
+#             url=url, map_location="cpu", check_hash=True
+#         )
+#         model.load_state_dict(checkpoint["state_dict"])
+#     return model
 
 
-@register_model
-def moganet_large(pretrained=False, **kwargs):
-    model = MogaNet(arch="large", **kwargs)
-    model.default_cfg = default_cfgs["moganet_l"]
-    if pretrained:
-        url = model_urls["moganet_large_1k"]
-        checkpoint = torch.hub.load_state_dict_from_url(
-            url=url, map_location="cpu", check_hash=True
-        )
-        model.load_state_dict(checkpoint["state_dict"])
-    return model
+# @register_model
+# def moganet_large(pretrained=False, **kwargs):
+#     model = MogaNet(arch="large", **kwargs)
+#     model.default_cfg = default_cfgs["moganet_l"]
+#     if pretrained:
+#         url = model_urls["moganet_large_1k"]
+#         checkpoint = torch.hub.load_state_dict_from_url(
+#             url=url, map_location="cpu", check_hash=True
+#         )
+#         model.load_state_dict(checkpoint["state_dict"])
+#     return model
 
 
-@register_model
-def moganet_xlarge(pretrained=False, **kwargs):
-    model = MogaNet(arch="x-large", **kwargs)
-    model.default_cfg = default_cfgs["moganet_xl"]
-    if pretrained:
-        url = model_urls["moganet_xlarge_1k"]
-        checkpoint = torch.hub.load_state_dict_from_url(
-            url=url, map_location="cpu", check_hash=True
-        )
-        model.load_state_dict(checkpoint["state_dict"])
-    return model
+# @register_model
+# def moganet_xlarge(pretrained=False, **kwargs):
+#     model = MogaNet(arch="x-large", **kwargs)
+#     model.default_cfg = default_cfgs["moganet_xl"]
+#     if pretrained:
+#         url = model_urls["moganet_xlarge_1k"]
+#         checkpoint = torch.hub.load_state_dict_from_url(
+#             url=url, map_location="cpu", check_hash=True
+#         )
+#         model.load_state_dict(checkpoint["state_dict"])
+#     return model
 
 
-if has_mmdet:
-    """
-    The following models are for dense prediction tasks based on
-    mmdetection, mmsegmentation, and mmpose.
-    """
+# if has_mmdet:
+#     """
+#     The following models are for dense prediction tasks based on
+#     mmdetection, mmsegmentation, and mmpose.
+#     """
 
-    @det_BACKBONES.register_module()
-    class MogaNet_feat(MogaNet):
-        """
-        MogaNet Model for Dense Prediction.
-        """
+#     @det_BACKBONES.register_module()
+#     class MogaNet_feat(MogaNet):
+#         """
+#         MogaNet Model for Dense Prediction.
+#         """
 
-        def __init__(self, **kwargs):
-            super().__init__(fork_feat=True, **kwargs)
-
-
-if has_mmseg:
-
-    @seg_BACKBONES.register_module()
-    class MogaNet_feat(MogaNet):
-        """
-        MogaNet Model for Dense Prediction.
-        """
-
-        def __init__(self, **kwargs):
-            super().__init__(fork_feat=True, **kwargs)
+#         def __init__(self, **kwargs):
+#             super().__init__(fork_feat=True, **kwargs)
 
 
-if has_mmpose:
+# if has_mmseg:
 
-    @pose_BACKBONES.register_module()
-    class MogaNet_feat(MogaNet):
-        """
-        MogaNet Model for Dense Prediction.
-        """
+#     @seg_BACKBONES.register_module()
+#     class MogaNet_feat(MogaNet):
+#         """
+#         MogaNet Model for Dense Prediction.
+#         """
 
-        def __init__(self, **kwargs):
-            super().__init__(fork_feat=True, **kwargs)
+#         def __init__(self, **kwargs):
+#             super().__init__(fork_feat=True, **kwargs)
+
+
+# if has_mmpose:
+
+#     @pose_BACKBONES.register_module()
+#     class MogaNet_feat(MogaNet):
+#         """
+#         MogaNet Model for Dense Prediction.
+#         """
+
+#         def __init__(self, **kwargs):
+#             super().__init__(fork_feat=True, **kwargs)

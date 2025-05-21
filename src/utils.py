@@ -97,55 +97,48 @@ def get_ordinary_time_indices(
     return ordinary
 
 
-def convert_infer_hourStr(items: str) -> List[str]:
-    """convert string to infer_hour (ndarray)"""
-    if isinstance(items, list):
-        items = items[0]
-    elif isinstance(items, omegaconf.listconfig.ListConfig):
-        items = items[0]
+def convert_infer_hourStr(items: any) -> List[Union[int, str]]:
+    """convert string to infer_hour (ndarray)
 
-    if "range" in items:
-        values_edit = items[6:-1]
-        from_ = int(values_edit.split("_")[0])
-        to_ = int(values_edit.split("_")[1])
-        interval_ = int(values_edit.split("_")[2])
-        infer_hours = np.arange(from_, to_ + 1, interval_)
-        return [str(item) for item in infer_hours]
+    이미 메인파일에서 for loop으로 아이템 하나씩 끄집어내진 상태라고 가정
+        test case 1
+            infer_hour_cfg = ["category(1_2_4_8)", 1, 3, 6, "range(0_24_1)"]
 
-    elif "category" in items:
-        values_edit = items[9:-1]
-        splits = values_edit.split("_")
-        return [item for item in splits]
+        test case 2
+            infer_hour_cfg = ["category(0_1_3_6)", "category(1_3_6)", 1, 3, 6, "range(1_24_1)"]
+
+    여러 시간을 한번에 예측하는 모델이던, 한 시간마다 각각 예측하는 모델이던
+    일반화해서 표현할려면 모두 list안에 정보를 담아야 함.
+    """
+    if isinstance(items, list) or isinstance(items, omegaconf.listconfig.ListConfig):
+        return items
+
+    if isinstance(items, np.ndarray):
+        return [int(item) for item in items]
+
+    if isinstance(items, int):
+        return [items]
+
+    if isinstance(items, str):
+        if "range" in items:
+            values_edit = items[6:-1]
+
+            from_ = int(values_edit.split("_")[0])
+            to_ = int(values_edit.split("_")[1])
+            interval_ = int(values_edit.split("_")[2])
+
+            infer_hours = np.arange(from_, to_ + 1, interval_)
+
+            return [str(item) for item in infer_hours]
+
+        if "category" in items:
+            values_edit = items[9:-1]
+            splits = values_edit.split("_")
+            return [item for item in splits]
+
+        raise ValueError
 
     raise ValueError
-
-
-def convert_infer_hoursList(
-    infer_hours_cfg: List[Union[str, int]]
-) -> Union[int, np.ndarray]:
-    """range나 category로 여러 시간대 표기한 것 시간 정보 뽑아내기.
-    그냥 숫자 표기했으면 그 숫자 반환
-
-    test case 1
-        infer_hour_cfg = ["category(1_2_4_8)", 1, 3, 6, "range(0_24_1)"]
-
-    test case 2
-        infer_hour_cfg = ["category(0_1_3_6)", "category(1_3_6)", 1, 3, 6, "range(1_24_1)"]
-    """
-    all_times = []
-    for value in infer_hours_cfg:
-        if isinstance(value, str):
-            infer_hours = convert_infer_hourStr(value)
-
-        elif isinstance(value, int):
-            infer_hours = [value]
-
-        if isinstance(infer_hours, np.ndarray):
-            infer_hours = [int(item) for item in infer_hours]
-
-        all_times.append(infer_hours)
-
-    return all_times
 
 
 class DotDict(dict):

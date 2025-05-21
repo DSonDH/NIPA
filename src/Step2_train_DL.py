@@ -44,14 +44,6 @@ for model_name in cfg_base.models:
     _cfg_model = OmegaConf.load(f"./conf/model/{model_name}.yaml")
     model_cfgs_to_run.append(_cfg_model)
 
-# TODO multigpu쓰는 정확한 방법 공부해서 써야함
-# if cfg_base.use_gpu and cfg_base.use_multi_gpu:
-#     cfg_base.dvices = cfg_base.devices.replace(" ", "")
-#     device_ids = cfg_base.devices.split(",")
-#     cfg_base.device_ids = [int(id_) for id_ in device_ids]
-#     cfg_base.gpu = cfg_base.device_ids[0]
-
-# os.system(f'export CUDA_VISIBLE_DEVICES="{cfg_base.gpu_index}"')
 os.environ["CUDA_VISIBLE_DEVICES"] = f"{cfg_base.gpu_index}"
 
 roc = "rgrs" if cfg_base.is_regressor else "clsf"
@@ -70,6 +62,7 @@ else:
 if cfg_base.on_debug:
     cfg_base.n_trials = cfg_base.debug_N_trial
 
+# models -> model, sites -> site, features -> 
 var_names = [item[:-1] for item in cfg_base.for_loop_items]
 
 iteration_items = [cfg_base[item] for item in cfg_base.for_loop_items]
@@ -90,6 +83,8 @@ for item in itertools.product(*iteration_items):
     cfg.infer_hour = i_var.infer_hour
     cfg.infer_hour_decoded = convert_infer_hourStr(cfg.infer_hour)
     cfg.pred_len = len(cfg.infer_hour_decoded)
+    # prediction length != 현재부터 제일 미래까지 길이 
+    # ex: 1, 3, 6 예측 pred_len = 3, 최장예측길이 = 6
     cfg.run_mode = run_mode
 
     # =================
