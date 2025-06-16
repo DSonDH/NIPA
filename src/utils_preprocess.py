@@ -12,7 +12,7 @@ from torch.utils.data import Dataset, DataLoader, WeightedRandomSampler
 from omegaconf import OmegaConf
 from typing import List, Union
 from sklearn.model_selection import StratifiedGroupKFold, KFold
-from scipy.ndimage import zoom
+import netCDF4 as nc
 from utils import (
     get_scaler_transformer,
     is_df_column_sorted_in_timeOrder,
@@ -83,6 +83,7 @@ class Dataset_NIPA(Dataset):
         idx_TrValTe: list,
         flag: str = None,
         scaler_from_tr: object = None,
+        images_full: np.ndarray = None,
     ):
         """
         idx_TrValTe: index indicating one of train or val or test set
@@ -98,38 +99,10 @@ class Dataset_NIPA(Dataset):
 
         self.df = df
 
-        if not os.path.exists(f"./data/{cfg.site}_images_full_256x256.pkl"):
-            images_full = np.ndarray((len(df), len(df.columns), 256, 256))
-            # Calculate memory usage of images_full in bytes, MB, and GB
-
-            for col in df.columns:
-                data = joblib.load(f"./data/{col}_interp_finished.pkl")
-                # data: (1826, 401, 801) -> resize to (1826, 256, 256) for each time step
-
-                for i in range(data.shape[0]):
-                    i = 1000
-                    # zoom factors for (401, 801) -> (256, 256)
-                    zoom_factors = (256 / data.shape[1], 256 / data.shape[2])
-                    resized = zoom(
-                        data[i], zoom_factors, order=1
-                    )  # bilinear interpolation
-                    images_full[i, df.columns.get_loc(col), :, :] = resized
-
-                print(f"{col} done!")
-                # print(data.shape)  # 1826, 401, 801
-                # data 하나당 4.37 GB
-                # 256 x 256으로 줄여서 5개 합치면 메모리에 약 4.37 GB 잡힐거임
-                # 그러면 딥러닝 모델도 로드해서 학습 가능할지도?
-
-            joblib.dump(
-                images_full, f"./data/{cfg.site}_images_full_256x256.pkl", compress=3
-            )  # 1.2 GB
-        else:
-            images_full = joblib.load(f"./data/{cfg.site}_images_full_256x256.pkl")
-
         # extract df, images by trValTe_idx
         self.df = self.df.iloc[self.trValTe_idx]
         self.images_full = images_full[self.trValTe_idx, ...]
+        self.target_idx = self.df.columns.get_loc(self.cfg.infer_feature)
 
         # get class weight only from training set
         if self.flag == "train":
@@ -146,81 +119,31 @@ class Dataset_NIPA(Dataset):
                 raise ValueError("scaler_from_tr should be set!")
         self.__apply_scaler()
 
-        # image transformer 로직 설정 TODO: FIXME:
-        # 그러나, 물리적으로 말이 되는 범위로 다시 설정하기
-        if flag == "train":
-            self.transform = transforms.Compose(
-                [
-                    transforms.RandomHorizontalFlip(
-                        cfg.options_dataloader_img.hflip_proba
-                    ),
-                    transforms.RandomRotation(
-                        cfg.options_dataloader_img.random_rotate_angle
-                    ),
-                    transforms.ToTensor(),  # Tensor로 바꾸고 (0~1로 normalize)
-                ]
-            )
-        else:
-            self.transform = transforms.Compose(
-                [
-                    transforms.ToTensor(),  # Tensor로 바꾸고 (0~1로 normalize)
-                ]
-            )
+        # # TODO image transformer 로직 설정
+        # # 그러나, 물리적으로 말이 되는 범위로 다시 설정하기
+        # if flag == "train":
+        #     self.transform = transforms.Compose(
+        #         [
+        #             # 어차피 지역 fix되었으니, 과작합되는게 좋을지도 .. ?
+        #             # transforms.RandomHorizontalFlip(
+        #             #     cfg.options_dataloader_img.hflip_proba
+        #             # ),
+        #             # transforms.RandomRotation(
+        #             #     cfg.options_dataloader_img.random_rotate_angle
+        #             # ),
+        #             transforms.ToTensor(),  # Tensor로 바꾸고 (0~1로 normalize)
+        #         ]
+        #     )
+        # else:
+        #     self.transform = transforms.Compose(
+        #         [
+        #             transforms.ToTensor(),  # Tensor로 바꾸고 (0~1로 normalize)
+        #         ]
+        #     )
 
-    # def __remove_nan(self):
-    #     # remove nan
-    #     # fill_missing_modal이더라도 진행은 하되, y에 있는 nan은 허용하지 않음
-    #     x = self.x
-    #     y = self.y
-
-    #     # TODO: FIXME: nan이 많을건데, 한 이미지가 ?? % 이상 nan 이면 해당 instance 시간을 제거하기
-
-    #     if not self.cfg.fill_missing_modal:
-    #         bool1 = x.isna().any(axis=1)
-    #         bool2 = y.isna().any(axis=1)
-    #         drop_mask = bool1 | bool2
-    #     else:
-    #         drop_mask = y.isna().any(axis=1)
-
-    #     if self.class_weight is not None:  # for only train
-    #         self.class_weight = self.class_weight[np.flatnonzero(~drop_mask)]
-    #         assert (
-    #             len(self.class_weight) > 0
-    #         ), "all input data contains nan! Debugging is needed!"
-
-    #     X_nan_checked = x.iloc[np.flatnonzero(~drop_mask)]
-    #     y_nan_checked = y.iloc[np.flatnonzero(~drop_mask)]
-
-    #     missing_ratio_df = pd.DataFrame(
-    #         {"missing_ratio": [sum(drop_mask) / len(x) * 100]}, index=[self.cfg.station]
-    #     )
-    #     dash_board_path = "/".join(self.cfg.log_path.split("/")[:3])
-    #     missing_ratio_path = os.path.join(dash_board_path, "missing_ratio.csv")
-    #     if os.path.exists(missing_ratio_path):
-    #         existing_df = pd.read_csv(missing_ratio_path, index_col=0)
-    #         missing_ratio_df = pd.concat([existing_df, missing_ratio_df], axis=0)
-    #     missing_ratio_df.to_csv(missing_ratio_path)
-
-    #     if self.cfg.check_obs_missing_ratio:
-    #         # X 뿐만 아니라 y에 의한 nan도 있음!!
-    #         for col in x.columns:
-    #             feat_tmp = x[col]
-    #             missing_one_feat = feat_tmp.isna().sum().values[0] / len(feat_tmp) * 100
-    #             print(f"missing ratio of {col} : {missing_one_feat :.2f}")
-
-    #     # check nan
-    #     if self.class_weight is not None:
-    #         assert np.isnan(self.class_weight).sum() == 0, "class_weight has nan!"
-    #     if not self.cfg.fill_missing_modal:
-    #         assert X_nan_checked.isna().sum().sum() == 0, "X has nan!"
-    #     assert y_nan_checked.isna().sum().sum() == 0, "y has nan!"
-
-    #     self.x = X_nan_checked
-    #     self.y = y_nan_checked
-
-    #     self.tot_len = (
-    #         len(self.x) - self.cfg.seq_len - self.cfg.infer_hour_decoded[-1] + 1
-    #     )
+        # nan mask 기록 및 nan을 0으로 대체
+        self.nan_mask = np.isnan(self.images_full)
+        self.images_full = np.nan_to_num(self.images_full, nan=0.0)
 
     def __calc_class_weight(self, df: pd.DataFrame):
         """get class weight using ???"""
@@ -282,26 +205,36 @@ class Dataset_NIPA(Dataset):
         r_begin = s_end
         r_end = [r_begin + i for i in self.cfg.infer_hour_decoded]
 
-        x = self.images_full[s_begin:s_end]
-        y = self.images_full[r_end]
+        x = self.images_full[s_begin : s_end + 1]
+        y = self.images_full[r_end, self.target_idx]
 
-        self.transform()
+        # self.transform(x) # TODO image transform 함수 만들면 여기서 적용해야함
+
+        x = torch.tensor(x, dtype=torch.float32)
+        y = torch.tensor(y, dtype=torch.float32)
+
         # seq_x_mark = self.data_stamp[s_begin:s_end]
         # seq_y_mark = self.data_stamp[r_begin:r_end]
 
         accessory = {}
 
-        return x, y, accessory
+        return x, y, accessory, index
 
     def __len__(self):
         # 애초에 인덱스 뽑히는 범위를 꼬다리 안걸리게 설정하면 __getitem__에서
         # 처리할 수고가 덜어짐
-        return len(self.x) - self.cfg.seq_len - self.cfg.infer_hour_decoded[-1] + 1
+        return (
+            len(self.images_full)
+            - self.cfg.seq_len
+            - self.cfg.infer_hour_decoded[-1]
+            + 1
+        )
 
-    def inverse_transform(self, data: torch.Tensor) -> np.ndarray:
-        """scaler 및 diff recovery도 수행함!"""
-
-        # TODO:FIXME: normalize값을 알고있어야지 나중에 복원할거같은데?
+    def inverse_transform(
+        self, data: torch.Tensor, idx_instance: int, idx_scaler: int
+    ) -> np.ndarray:
+        """TODO:FIXME: 여기서부터 수정하면 됨!
+        scaler 및 nan recovery도 수행함!"""
 
         if isinstance(data, torch.Tensor):
             data = data.cpu().detach().numpy()
@@ -309,6 +242,15 @@ class Dataset_NIPA(Dataset):
             pass
         else:
             raise ValueError("data should be torch.Tensor or np.ndarray!")
+
+        assert data.ndim == 2
+
+        mean = self.scaler.mean_[idx_instance, idx_scaler]
+        std = self.scaler.scale_[idx_instance, idx_scaler]
+        data = data * std + mean
+
+        # nan recovery
+        data = np.where(self.nan_mask[idx_instance, ...], np.nan, data)
 
         return self.scaler.inverse_transform(data)
 
@@ -319,13 +261,16 @@ def data_provider(
     idx_TrValTe: list,
     flag: str = None,
     scaler_from_tr: object = None,
+    images_full: np.ndarray = None,
 ):
     """input: cfg, data_df, train_idx, valid_idx, test_idx
     -> return dataset, data_loader"""
     assert flag is not None, "flag should be set! [train, val, test, pred]"
 
     if flag == "train":
-        data_set = Dataset_NIPA(cfg, data_df, idx_TrValTe, flag)
+        data_set = Dataset_NIPA(
+            cfg, data_df, idx_TrValTe, flag, images_full=images_full
+        )
         if cfg.give_weight_by.weight_style != "noWeight":
             assert isinstance(
                 WeightedRandomSampler, int
@@ -350,7 +295,12 @@ def data_provider(
 
     elif flag == "val":
         data_set = Dataset_NIPA(
-            cfg, data_df, idx_TrValTe, flag, scaler_from_tr=scaler_from_tr
+            cfg,
+            data_df,
+            idx_TrValTe,
+            flag,
+            scaler_from_tr=scaler_from_tr,
+            images_full=images_full,
         )
         data_loader = DataLoader(
             data_set,
@@ -365,7 +315,12 @@ def data_provider(
 
     elif flag == "test":
         data_set = Dataset_NIPA(
-            cfg, data_df, idx_TrValTe, flag, scaler_from_tr=scaler_from_tr
+            cfg,
+            data_df,
+            idx_TrValTe,
+            flag,
+            scaler_from_tr=scaler_from_tr,
+            images_full=images_full,
         )
         data_loader = DataLoader(
             data_set,

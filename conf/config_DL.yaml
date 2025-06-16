@@ -2,7 +2,7 @@ exp_name: MogaNet_debug
 
 # GPU
 use_gpu: true # use gpu
-gpu_index: 2 # FIXME:
+gpu_index: 1 # FIXME:
 use_multi_gpu: false # use multiple gpus
 # devices: 0 # device ids of multile gpus
 random_seed: 2025
@@ -18,7 +18,7 @@ test_with_GT: true
 n_trials: 10  # FIXME: default: 10, n_trials == 1 : single_trial
 
 # forecasting task setting
-seq_len: 3 # 2 + 1 현재 포함임. input sequence length (lagging 포함 24 + 1)
+seq_len: 5 # 4 + 1 현재 포함임. input sequence length (lagging 포함 24 + 1)
 is_regressor: true
 num_class: 1
 num_outputs: 1 # chain, iter모드에서 multi-output이면 1초과
@@ -80,6 +80,7 @@ mse_weight_criteria: 40  #TODO 실제 몇 cm이상 차이나면 가중치 줄건
 # 코드 내에서 scaler적용해서 사용함
 
 optimizer: Adam # Adam, AdamW, SGD(비추)
+weight_decay: 0.001  # FIXME
 pct_start: 0.3 # pct_start; null or 0.3
 
 # tuning related settings

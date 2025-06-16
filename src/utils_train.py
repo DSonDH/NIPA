@@ -15,7 +15,6 @@ from omegaconf import OmegaConf
 from utils import (
     logging_callback,
     edit_params_to_optuna_style,
-    get_index_of_matching_substring,
 )
 from utils_preprocess import (
     Custom_kfold_CV,
@@ -25,7 +24,6 @@ from utils_preprocess import (
 from model.load_model import get_estimator
 from utils_metrics import (
     calculate_metrics_regression,
-    calculate_metrics_classification,
     record_obs_infer_allCV,
     merge_scores_allCV,
     is_improved_score,
@@ -55,6 +53,39 @@ def pipeline_DL_kfoldCV(
     hparams["device"] = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     cfg.class_weight_regulator = hparams["class_weight_regulator"]
 
+    # images full 읽어서 tr, val, te set만들때 활용
+    if not os.path.exists(f"./data/{cfg.site}_images_full_256x256.pkl"):
+        from scipy.ndimage import zoom
+
+        images_full = np.ndarray((len(data_df), len(data_df.columns), 256, 256))
+        # Calculate memory usage of images_full in bytes, MB, and GB
+
+        for col in data_df.columns:
+            data = joblib.load(f"./data/{col}_interp_finished.pkl")
+            # data: (1826, 401, 801) -> resize to (1826, 256, 256) for each time step
+
+            for i in range(data.shape[0]):
+                # zoom factors for (401, 801) -> (256, 256)
+                zoom_factors = (256 / data.shape[1], 256 / data.shape[2])
+                resized = zoom(data[i], zoom_factors, order=1)  # bilinear interpolation
+                images_full[i, data_df.columns.get_loc(col), :, :] = resized
+
+            print(f"Dataset images_full gathering: {col} done!")
+            # print(data.shape)  # 1826, 401, 801
+            # data 하나당 4.37 GB
+            # 256 x 256으로 줄여서 5개 합치면 메모리에 약 4.37 GB 잡힐거임
+            # 그러면 딥러닝 모델도 로드해서 학습 가능할지도?
+
+        joblib.dump(
+            images_full, f"./data/{cfg.site}_images_full_256x256.pkl", compress=3
+        )  # 1.2 GB
+    else:
+        print(
+            f"Dataset images_full already exists! Loading from {cfg.site}_images_full_256x256.pkl"
+        )
+        images_full = joblib.load(f"./data/{cfg.site}_images_full_256x256.pkl")
+        print(f"Dataset images_full loaded! Shape: {images_full.shape}")
+
     """⭐ kfold cv evaluation start"""
     # iterate through cv k-split: test기간이 1년으로 잡히면 for loop 한번만 돈다.
     cv_idx = 0
@@ -65,12 +96,24 @@ def pipeline_DL_kfoldCV(
         cv_idx += 1
         cfg.cv_idx = cv_idx
 
-        dataset_tr, dataloader_tr = data_provider(cfg, data_df, train_idx, "train")
+        dataset_tr, dataloader_tr = data_provider(
+            cfg, data_df, train_idx, "train", images_full=images_full
+        )
         dataset_val, dataloader_val = data_provider(
-            cfg, data_df, valid_idx, "val", scaler_from_tr=dataset_tr.scaler
+            cfg,
+            data_df,
+            valid_idx,
+            "val",
+            scaler_from_tr=dataset_tr.scaler,
+            images_full=images_full,
         )
         dataset_te, dataloader_te = data_provider(
-            cfg, data_df, test_idx, "test", scaler_from_tr=dataset_tr.scaler
+            cfg,
+            data_df,
+            test_idx,
+            "test",
+            scaler_from_tr=dataset_tr.scaler,
+            images_full=images_full,
         )
 
         data_providers = {
@@ -95,8 +138,14 @@ def pipeline_DL_kfoldCV(
         class_weights = dataset_tr.get_class_weight()
 
         # load model
+        hparams["in_shape"] = (
+            cfg.infer_hour_decoded[-1],  # FIXME:TODO: 하드코딩,
+            *dataset_tr.images_full.shape[1:],
+        )  # (T, C, H, W)
         model = get_estimator(cfg, hparams)
         model = model.cuda()
+
+        idx_col_output = dataset_tr.target_idx
 
         earlyStopChecker_by_loss = EarlyStopping(
             patience=cfg.early_stop_rounds, checkLoss=True, verbose=cfg.earlyStopVerbose
@@ -110,19 +159,7 @@ def pipeline_DL_kfoldCV(
 
         # automatic mixed precision training
         if cfg.use_amp:
-            amp_scaler = torch.cuda.amp.GradScaler()
-
-        if cfg.model_name == "patchtst":
-            assert (
-                cfg.pct_start is not None
-            ), "pct_start should be specified; default 0.3"
-            # scheduler = lr_scheduler.OneCycleLR(
-            #     optimizer=optimizer,
-            #     steps_per_epoch=len(dataloader_tr),
-            #     pct_start=cfg.pct_start,
-            #     epochs=cfg.train_epochs,
-            #     max_lr=hparams["lr"],
-            # )
+            amp_scaler = torch.amp.GradScaler()
 
         record = {
             "loss_tr": [],
@@ -131,35 +168,8 @@ def pipeline_DL_kfoldCV(
             "metric_val": [],
         }
 
+        # 기본적으로 many to one으로 구현
         time_now = time.time()
-
-        # 기존 가정: many-to-many라면, input feature에 infer_feature가 포함되야함
-        # 새로운 가정: 그걸 깨면 scaler는 input feature, output feature 모두 가지곤 있어야함
-        # col_input_idx, col_output_idx로 나눔
-        idx_col_input = get_index_of_matching_substring(
-            keywords=dataset_tr.cols_3d, pool=dataset_tr.cols_3d
-        )
-        idx_col_output = get_index_of_matching_substring(
-            keywords=cfg.infer_features, pool=dataset_tr.cols_3d
-        )
-        idx_for_scaler = get_index_of_matching_substring(
-            keywords=cfg.infer_features, pool=dataset_tr.df.columns
-        )
-
-        assert len(idx_col_output) < 2, "many to many 실질적 구현은 아직 안됨"
-        if isinstance(idx_col_output, list):
-            idx_col_output = idx_col_output[0]
-
-        if isinstance(idx_for_scaler, list):
-            idx_for_scaler = idx_for_scaler[0]
-
-        # weighted loss setting
-        if cfg.loss_fn == "mse_weighted":
-            weight_threshold = (
-                cfg.mse_weight_criteria - dataset_tr.scaler.mean_[idx_for_scaler]
-            ) / dataset_tr.scaler.var_[idx_for_scaler]
-            loss_fn.weight_threshold = weight_threshold
-
         for epoch in range(cfg.train_epochs):
             if cfg.on_debug and epoch >= cfg.debug_N_epoch:
                 break
@@ -177,24 +187,16 @@ def pipeline_DL_kfoldCV(
                 if cfg.on_debug and iter_idx > cfg.debug_N_iter:
                     break
 
-                if cfg.fill_missing_modal:
-                    infer_train = feedforward_one_batch(
-                        model, batch_x, fill_missing_modal=True, accessory=accessories
-                    )
-                else:
-                    infer_train = feedforward_one_batch(model, batch_x)
-
-                # if many-to-many, selec feature of interest
-                if infer_train.ndim == 3 and infer_train.shape[2] > 1:
-                    infer_train = infer_train[..., idx_col_output]
-                else:
-                    infer_train = infer_train[..., -1]
+                infer_train = feedforward_one_batch(
+                    model, batch_x, idx_T=[0, 2, 4], idx_C=idx_col_output
+                )
 
                 # training과정에서는 ML과 마찬가지로
                 # inverseTransformer를 적용하지 않은채 loss 계산함: 그러면 모델 학습이 이상하게 되려나 ?
                 # MSE수식 상 diff는 전혀 차이가 없고, inverse standard scaling는 sigma^2 값의 차이만 존재함.
                 indices_minibatch = indices_minibatch.detach().cpu().numpy()
                 loss = calculate_loss(cfg, loss_fn, infer_train, batch_y)
+
                 # loss.isnan()이면 return trash results and skip tuning trial
                 if loss.isnan():
                     print("This model returns nan :( What a waste !\n\n")
@@ -251,12 +253,6 @@ def pipeline_DL_kfoldCV(
                 }
                 return trashScore_dict, obs_infer_allCV, model
 
-            # select feature of interest
-            if infer_val.ndim == 3 and infer_val.shape[2] > 1:  # many-to-many
-                infer_val = infer_val[..., idx_col_output]
-            else:
-                infer_val = infer_val[..., -1]
-
             val_loss = calculate_loss(cfg, loss_fn, infer_val, y_val)
 
             print(f"Epoch: {epoch + 1} time: {time.time() - epoch_time:.1f}sec")
@@ -285,20 +281,16 @@ def pipeline_DL_kfoldCV(
             early stop round 1회는 돌도록 보장 하되, 그 이후 성능 엉망이면 
             얄짤없이 모든 cv split 모두 종료하고 다음 tiral로 넘어감 (return함)
             """
-            # selec feature of interest
-            y_val_dummy = torch.zeros(
-                (len(y_val), cfg.pred_len, dataset_tr.df.shape[1])
+            y_val = dataset_val.inverse_transform(
+                y_val, idx_instance=indices_val, idx_scaler=idx_col_output
             )
-            y_val_dummy[..., idx_for_scaler] = y_val  # N x time x n_features
-            y_val = dataset_val.inverse_transform(y_val_dummy)[..., idx_for_scaler]
 
-            infer_val_dummy = torch.zeros(
-                (len(y_val), cfg.pred_len, dataset_tr.df.shape[1])
+            # 원본 크기, nan상태로 돌리고 계산하는게 맞는건가? 중간 어느단계에서 계산하는거는 어색함
+            # 최종본으로 비교하는게 상식적이고 깔끔한거같음
+            # TODO:FIXME: 원본 이미지 크기로 resize 복원하는 코드 추가
+            infer_val = dataset_tr.inverse_transform(
+                infer_val, indx_instance=indices_val, idx_scaler=idx_col_output
             )
-            infer_val_dummy[..., idx_for_scaler] = infer_val
-            infer_val = dataset_tr.inverse_transform(infer_val_dummy)[
-                ..., idx_for_scaler
-            ]
 
             metrics_val = calculate_metrics_regression(
                 gt=y_val, infer=infer_val, calc_for_each24h=True
@@ -337,18 +329,13 @@ def pipeline_DL_kfoldCV(
         else:
             infer_te = infer_te[..., -1]
 
-        infer_te_dummy = torch.zeros(
-            (len(y_te), cfg.pred_len, dataloader_te.dataset.df.shape[1])
+        infer_te = dataset_tr.inverse_transform(
+            infer_te, idx_instance=indices_te, idx_scaler=idx_col_output
         )
-        infer_te_dummy[..., idx_for_scaler] = infer_te
-        infer_te = dataset_tr.inverse_transform(infer_te_dummy)[..., idx_for_scaler]
 
-        # selec feature of interest
-        y_te_dummy = torch.zeros(
-            (len(y_te), cfg.pred_len, dataloader_te.dataset.df.shape[1])
+        y_te = dataset_tr.inverse_transform(
+            y_te, idx_instance=indices_te, idx_scaler=idx_col_output
         )
-        y_te_dummy[..., idx_for_scaler] = y_te
-        y_te = dataset_tr.inverse_transform(y_te_dummy)[..., idx_for_scaler]
 
         # TODO target 시기별로 성능 계산하기?
         metrics_test = calculate_metrics_regression(
@@ -390,19 +377,16 @@ def pipeline_DL_kfoldCV(
 def feedforward_one_batch(
     model: callable,
     batch_x: torch.tensor,
-    fill_missing_modal: bool = False,
+    idx_T: Union[int, List[int]] = None,
+    idx_C: Union[int, List[int]] = None,
     accessory: dict = None,
 ) -> List[torch.tensor]:
     """get result of each batch
     체크할 것 : model 입력자료로 x만 들어가는지 / x, y 둘 다 들어가는지
     """
     batch_x = batch_x.cuda()
-    if fill_missing_modal:
-        # 모든 모델 class에서 이런 인터페이스가 구현안되있을 수 있으므로
-        # 여기서 분기하는게 맞는 설계인듯
-        infer = model(batch_x, accessory)
-    else:
-        infer = model(batch_x)
+
+    infer = model(batch_x, idx_T, idx_C)
 
     return infer  # pred.detach().cpu().numpy()
 
@@ -433,6 +417,9 @@ def get_evaluation_results_with_y(
     accessories_concat = {}
     indices_concat = []
 
+    idx_T = [0, 2, 4]
+    idx_C = dataLoader.dataset.target_idx
+
     model.eval()
     with torch.no_grad():
         idx = 0
@@ -443,12 +430,7 @@ def get_evaluation_results_with_y(
             if cfg.on_debug and idx == cfg.debug_N_trial:
                 break
 
-            if hasattr(cfg, "fill_missing_modal") and cfg.fill_missing_modal:
-                pred = feedforward_one_batch(
-                    model, batch_x_obs, fill_missing_modal=True, accessory=accessories
-                )
-            else:
-                pred = feedforward_one_batch(model, batch_x_obs)
+            pred = feedforward_one_batch(model, batch_x_obs, idx_T=idx_T, idx_C=idx_C)
 
             if pred.ndim == 4:  # [bs x n_vars x num_patch x patch_len]
                 if output_concat is None:
@@ -464,7 +446,7 @@ def get_evaluation_results_with_y(
 
                 output_concat[idx * pred.shape[0] : (idx + 1) * pred.shape[0], :] = pred
                 y_concat[idx * pred.shape[0] : (idx + 1) * pred.shape[0], :] = (
-                    model.y_ssl_oneBatch
+                    torch.Tensor(batch_y)
                 )
 
             elif pred.ndim == 3:  # B x T x C
