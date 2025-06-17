@@ -41,15 +41,15 @@ pip install -r requirements.txt
 
 ## TODO:
   chla예측에는 NPP포함 안함!
-  chla, KD490, PAR, POC, SST 불러와서 (메모리 부족하겠지만)
-  데이터셋 X 구성하고, (결측이면?)
-  y도 구성하고 (결측이면?)
-  class weight policy도 설정하고
-  학습 수행
-  validation, test 로직 수정하기
 
   chla예측에는 NPP포함 안됬지만, 과거 NPP도 포함하도록
   1차생산량(NPP) 이미지 전처리 하고
   1차생산량 입력자료세팅하고
-  학습 모델 구현 및 로직 수정
+  
+  * Nan 처리 시 발생하는 이슈들 
+  !!! 현업화에서는 미래 chla에 대한 정답이 없으니깐 nan처리를 할수가 없음
+  그렇다면, 현재(lag00)을 기준으로 nan처리를 해 ?
+  그렇다면 현재가 구름 잔뜩 껴서 nan이 많으면 예측도 쓰레기가 되버림
+  아예 nan처리 안하는게 오히려 적절해보임
+  
 

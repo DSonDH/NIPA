@@ -6,13 +6,10 @@ import numpy as np
 import torch
 import joblib
 
-from PIL import Image
-import torchvision.transforms as transforms
 from torch.utils.data import Dataset, DataLoader, WeightedRandomSampler
 from omegaconf import OmegaConf
 from typing import List, Union
 from sklearn.model_selection import StratifiedGroupKFold, KFold
-import netCDF4 as nc
 from utils import (
     get_scaler_transformer,
     is_df_column_sorted_in_timeOrder,
@@ -23,6 +20,7 @@ from utils import (
     get_index_of_matching_substring,
     convert_infer_hourStr,
 )
+from scipy.ndimage import zoom
 
 pd.options.mode.copy_on_write = True
 
@@ -233,9 +231,9 @@ class Dataset_NIPA(Dataset):
     def inverse_transform(
         self, data: torch.Tensor, idx_instance: int, idx_scaler: int
     ) -> np.ndarray:
-        """TODO:FIXME: 여기서부터 수정하면 됨!
-        scaler 및 nan recovery도 수행함!"""
-
+        """
+        apply inverse scaler
+        """
         if isinstance(data, torch.Tensor):
             data = data.cpu().detach().numpy()
         elif isinstance(data, np.ndarray) or isinstance(data, pd.DataFrame):
@@ -243,16 +241,42 @@ class Dataset_NIPA(Dataset):
         else:
             raise ValueError("data should be torch.Tensor or np.ndarray!")
 
-        assert data.ndim == 2
+        # inverse scaler
+        mean = self.scaler.mean_[idx_scaler]
+        std = self.scaler.scale_[idx_scaler]
 
-        mean = self.scaler.mean_[idx_instance, idx_scaler]
-        std = self.scaler.scale_[idx_instance, idx_scaler]
-        data = data * std + mean
+        data_recovered = data * std + mean
 
-        # nan recovery
-        data = np.where(self.nan_mask[idx_instance, ...], np.nan, data)
+        return data_recovered
 
-        return self.scaler.inverse_transform(data)
+    def re_zoom(self, data: torch.Tensor) -> np.ndarray:
+        """
+        apply rezoom
+        생략: nan recovery
+
+        # TODO FIXME Nan 처리 시 발생하는 이슈들
+        !!! 현업화에서는 미래 chla에 대한 정답이 없으니깐 nan처리를 할수가 없음
+        그렇다면, 현재(lag00)을 기준으로 nan처리를 해 ?
+        그렇다면 현재가 구름 잔뜩 껴서 nan이 많으면 예측도 쓰레기가 되버림
+        아예 nan처리 안하는게 오히려 적절해보임
+        """
+
+        width = self.cfg.options_dataloader_img.original_width
+        height = self.cfg.options_dataloader_img.original_height
+        zoom_factors = (height / data.shape[2], width / data.shape[3])
+
+        data_reZoomed = np.zeros((data.shape[0], 3, height, width), dtype=np.float32)
+
+        for i in range(data.shape[0]):
+            resized_1h = zoom(data[i, 0, ...], zoom_factors, order=1)
+            resized_3h = zoom(data[i, 1, ...], zoom_factors, order=1)
+            resized_5h = zoom(data[i, 2, ...], zoom_factors, order=1)
+
+            data_reZoomed[i, 0, ...] = resized_1h
+            data_reZoomed[i, 1, ...] = resized_3h
+            data_reZoomed[i, 2, ...] = resized_5h
+
+        return data_reZoomed
 
 
 def data_provider(

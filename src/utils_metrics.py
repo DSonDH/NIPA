@@ -51,11 +51,18 @@ def calculate_correlation(obs: np.ndarray, infer: np.ndarray) -> float:
     if obs.ndim == 1:
         return calc_an_intance(obs, infer)
 
+    # 아래는 시계열 예측용, 지금은 video 예측용으로 임시땜빵코드
     elif obs.ndim == 2:
-        corrs = np.zeros(obs.shape[1])
-        for i in range(obs.shape[1]):
-            corrs[i] = calc_an_intance(obs[:, i], infer[:, i])
+        corrs = np.zeros(obs.shape[0])
+        for i in range(obs.shape[0]):
+            corrs[i] = calc_an_intance(obs[i], infer[i])
         return corrs.mean()
+
+    # elif obs.ndim == 2:
+    #     corrs = np.zeros(obs.shape[1])
+    #     for i in range(obs.shape[1]):
+    #         corrs[i] = calc_an_intance(obs[:, i], infer[:, i])
+    #     return corrs.mean()
 
     elif obs.ndim == 3:
         corrs = np.zeros(obs.shape[1] * obs.shape[2])
@@ -70,23 +77,11 @@ def calculate_correlation(obs: np.ndarray, infer: np.ndarray) -> float:
         raise ValueError
 
 
-def calculate_TWH_improvement_percentage(
-    tideResidual: np.ndarray, infer: np.ndarray
-) -> float:
-    rmse1 = np.sqrt(np.mean((tideResidual) ** 2))
-    rmse2 = np.sqrt(np.mean((tideResidual - infer) ** 2))
-    if rmse1 == 0.0:  # prevent zero division
-        return 0.0
-    return (rmse1 - rmse2) / rmse1 * 100
-
-
 def calculate_metrics_regression(
     gt: np.ndarray = None,
     infer: np.ndarray = None,
-    is_selfsupervised: bool = False,
-    calc_for_each24h: bool = False,
     rgrs_decimal_limit: int = 3,
-    infer2: np.ndarray = None,
+    cfg: OmegaConf = None,
 ) -> dict:
     """true, infer로 성능 계산
     https://sequence-data.tistory.com/5
@@ -135,11 +130,6 @@ def calculate_metrics_regression(
     if gt.ndim > 1:
         gt = gt.squeeze()
 
-    if calc_for_each24h:
-        assert (
-            gt.shape[1] % 24 == 0 and infer.shape[1] % 24 == 0
-        ), "24h로 나누어 떨어지지 않음"
-
     # TODO 아래 key값들을 cfg에 metrics에 넣어서 merge_all_cv에서도 처리되도록 해야함
     result_dict = dict(
         mae=np.mean(np.abs(infer - gt)),
@@ -151,33 +141,17 @@ def calculate_metrics_regression(
         # 주의 : 1차원 인데 squeeze안되서 ** 2 하면 element-wise가 아니라,
         # N x 1 * 1 X N = N x N 으로 결과 나와버림 !!
     )
-    if not is_selfsupervised:
-        result_dict[f"rmse_astro"] = np.sqrt(np.mean((gt) ** 2))
-        result_dict["TWH_improvement_percentage"] = (
-            calculate_TWH_improvement_percentage(tideResidual=gt, infer=infer)
-        )
-        result_dict["corr"] = calculate_correlation(gt, infer)
-        result_dict["r2"] = r2_score(y_true=gt, y_pred=infer)
+    # TODO video prediction에 전용 correlation 계산 코드
+    for i, infer_hour in enumerate(cfg.infer_hour_decoded):
+        assert gt.ndim == 4 and infer.ndim == 4
 
-    if calc_for_each24h and gt.shape[1] > 24:  # 24h 단위로 계산
-        for i in range(gt.shape[1] // 24):
-            _gt = gt[:, i * 24 : (i + 1) * 24]
-            _infer = infer[:, i * 24 : (i + 1) * 24]
-            hour = (i + 1) * 24
+        gt_tmp = gt[:, i, ...].reshape(gt.shape[0], -1)
+        infer_tmp = infer[:, i, ...].reshape(infer.shape[0], -1)
 
-            result_dict[f"mae_{hour}h"] = np.mean(np.abs(_infer - _gt))
-            result_dict[f"mse_{hour}h"] = np.mean((_infer - _gt) ** 2)
-            result_dict[f"rmse_{hour}h"] = np.sqrt(np.mean((_infer - _gt) ** 2))
-            result_dict[f"corr_{hour}h"] = calculate_correlation(_gt, _infer)
-            result_dict[f"rmse_astro_{hour}h"] = np.sqrt(np.mean((_gt) ** 2))
-            result_dict[f"TWH_improvement_percentage_{hour}h"] = (
-                calculate_TWH_improvement_percentage(tideResidual=_gt, infer=_infer)
-            )
-            result_dict[f"r2_{hour}h"] = r2_score(y_true=_gt, y_pred=_infer)
+        result_dict[f"corr_{infer_hour}h"] = calculate_correlation(gt_tmp, infer_tmp)
 
-    # if infer2 is not None:
-    #     assert False, "write your elegant code here!"
-    #     # TODO: 시계열 3종류 (gt, model_infer, model2_infer로 relative error계산하는 옵션 추가하기)
+    result_dict["r2"] = r2_score(y_true=gt.flatten(), y_pred=infer.flatten())
+
     for k, v in result_dict.items():
         result_dict[k] = np.round(v, rgrs_decimal_limit)
 

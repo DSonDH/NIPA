@@ -90,7 +90,6 @@ def pipeline_DL_kfoldCV(
     # iterate through cv k-split: test기간이 1년으로 잡히면 for loop 한번만 돈다.
     cv_idx = 0
     scores_cv_list = []
-    obs_infer_allCV = pd.DataFrame()
     cv = Custom_kfold_CV(cfg)
     for train_idx, valid_idx, test_idx in cv.split_kfold(indices=data_df.index):
         cv_idx += 1
@@ -128,11 +127,6 @@ def pipeline_DL_kfoldCV(
             data_providers,
             f"{cfg.log_path}/data_providers_cv{cv_idx}.h5",
         )
-
-        if cfg.on_debug:
-            obs_infer_allCV = obs_infer_allCV[
-                : cfg.debug_N_trial * dataloader_te.batch_size
-            ]
 
         # get class weight by specified informations
         class_weights = dataset_tr.get_class_weight()
@@ -204,7 +198,7 @@ def pipeline_DL_kfoldCV(
                         f"{cfg.best_criteria}": 9999.0 if cfg.is_regressor else 0.0,
                         "this_score_is_dummy_trash": -9999.0,
                     }
-                    return trashScore_dict, obs_infer_allCV, model
+                    return trashScore_dict, model, None
 
                 train_losses.append(loss.item())
 
@@ -251,7 +245,7 @@ def pipeline_DL_kfoldCV(
                     f"{cfg.best_criteria}": 9999.0 if cfg.is_regressor else 0.0,
                     "this_score_is_dummy_trash": -9999.0,
                 }
-                return trashScore_dict, obs_infer_allCV, model
+                return trashScore_dict, model, None
 
             val_loss = calculate_loss(cfg, loss_fn, infer_val, y_val)
 
@@ -285,15 +279,15 @@ def pipeline_DL_kfoldCV(
                 y_val, idx_instance=indices_val, idx_scaler=idx_col_output
             )
 
-            # 원본 크기, nan상태로 돌리고 계산하는게 맞는건가? 중간 어느단계에서 계산하는거는 어색함
-            # 최종본으로 비교하는게 상식적이고 깔끔한거같음
-            # TODO:FIXME: 원본 이미지 크기로 resize 복원하는 코드 추가
             infer_val = dataset_tr.inverse_transform(
-                infer_val, indx_instance=indices_val, idx_scaler=idx_col_output
+                infer_val, idx_instance=indices_val, idx_scaler=idx_col_output
             )
 
+            y_val = dataset_val.re_zoom(y_val)
+            infer_val = dataset_val.re_zoom(infer_val)
+
             metrics_val = calculate_metrics_regression(
-                gt=y_val, infer=infer_val, calc_for_each24h=True
+                gt=y_val, infer=infer_val, cfg=cfg
             )
 
             # record loss, metrics of validation. (train metrics는 연산량 감소를 위해 생략함)
@@ -312,7 +306,7 @@ def pipeline_DL_kfoldCV(
                     f"{cfg.best_criteria}": 9999.0 if cfg.is_regressor else 0.0,
                     "this_score_is_dummy_trash": -9999.0,
                 }
-                return trashScore_dict, obs_infer_allCV, model
+                return trashScore_dict, model, None
 
         if cfg.save_tr_val_curve:
             draw_tr_val_curve(cfg, record)
@@ -324,11 +318,6 @@ def pipeline_DL_kfoldCV(
             cfg, model, dataloader_te, flag="test"
         )
 
-        if infer_te.ndim == 3 and infer_te.shape[2] > 1:
-            infer_te = infer_te[..., idx_col_output]
-        else:
-            infer_te = infer_te[..., -1]
-
         infer_te = dataset_tr.inverse_transform(
             infer_te, idx_instance=indices_te, idx_scaler=idx_col_output
         )
@@ -337,23 +326,14 @@ def pipeline_DL_kfoldCV(
             y_te, idx_instance=indices_te, idx_scaler=idx_col_output
         )
 
+        y_te = dataset_te.re_zoom(y_te)
+        infer_te = dataset_te.re_zoom(infer_te)
+
         # TODO target 시기별로 성능 계산하기?
-        metrics_test = calculate_metrics_regression(
-            gt=y_te, infer=infer_te, calc_for_each24h=True
-        )
-        y_te = pd.DataFrame(
-            y_te,
-            columns=[f"{cfg.infer_feature}_future{i}" for i in cfg.infer_hour_decoded],
-        )
+        metrics_test = calculate_metrics_regression(gt=y_te, infer=infer_te, cfg=cfg)
 
         # merge each CV metrics and outputs
         scores_cv_list.append(metrics_test)
-
-        assert len(obs_infer_allCV) == len(infer_te), "test set length mismatch!"
-
-        obs_infer_allCV = record_obs_infer_allCV(
-            cfg, y_te, infer_te, obs_infer_allCV, cv_idx
-        )
 
         # 한 cv 끝나면 early stop ml처럼 early stop check
         if is_early_stoppable_by_metrics(cfg, metrics_test):
@@ -361,7 +341,15 @@ def pipeline_DL_kfoldCV(
             scores_dict = merge_scores_allCV(
                 cfg, list(metrics_test.keys()), scores_cv_list
             )
-            return scores_dict, obs_infer_allCV, best_model
+            return (
+                scores_dict,
+                best_model,
+                {
+                    "gt": y_te,
+                    "infer": infer_te,
+                    "times": dataset_te.df.index[indices_te],
+                },
+            )
 
     # k fold evaluation done. merge cross validation results.
     # CV들만 평균내고 시간에 따른 리스트를 스칼라로 뭉개면 안됨.
@@ -371,7 +359,11 @@ def pipeline_DL_kfoldCV(
 
     torch.cuda.empty_cache()
 
-    return scores_dict, obs_infer_allCV, best_model
+    return (
+        scores_dict,
+        best_model,
+        {"gt": y_te, "infer": infer_te, "times": dataset_te.df.index[indices_te]},
+    )
 
 
 def feedforward_one_batch(
@@ -424,11 +416,12 @@ def get_evaluation_results_with_y(
     with torch.no_grad():
         idx = 0
         for batch_x_obs, batch_y, accessories, indices in dataLoader:
-            accessories_concat.update(accessories)
-            indices_concat.extend(indices.detach().cpu().numpy())
 
             if cfg.on_debug and idx == cfg.debug_N_trial:
                 break
+
+            accessories_concat.update(accessories)
+            indices_concat.extend(indices.detach().cpu().numpy())
 
             pred = feedforward_one_batch(model, batch_x_obs, idx_T=idx_T, idx_C=idx_C)
 
@@ -586,11 +579,6 @@ def run_and_save_result(
             f"{cfg.log_path}/{study.best_trial.number}/best_model.pt",
             f"{cfg.log_path}/best_model_{cfg.site}.pt",
         )
-        if cfg.is_selfsupervised:
-            shutil.copy(
-                f"{cfg.log_path}/{study.best_trial.number}/best_selfsupervised_model.pt",
-                f"{cfg.log_path}/best_selfsupervised_model.pt",
-            )
 
 
 def record_feature_importance(
@@ -804,11 +792,11 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
     # ======== run kfold training, evaluation code ========
     print("custom cv start")
     if cfg.is_deeplearning:
-        scores_dict, obs_infer_allCV, best_model = pipeline_DL_kfoldCV(
+        scores_dict, best_model, gt_infer_or_None = pipeline_DL_kfoldCV(
             cfg, trial, df_merged
         )
     # else:
-    #     scores_dict, obs_infer_allCV, best_model = pipeline_ML_kfoldCV(
+    #     scores_dict, best_model = pipeline_ML_kfoldCV(
     #         cfg, trial, df_merged
     #     )
 
@@ -817,21 +805,6 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
     if not cfg.n_trials == 1:
         OmegaConf.save(trial.params, params_save_dir)
     OmegaConf.save(OmegaConf.create(scores_dict), metrics_save_path)
-
-    # trial 0이거나,
-    # trial중 best보다 scores_dict[cfg.best_criteria] 가 더 높으면
-    # 기존꺼 삭제하고 내꺼 저장하고
-    if cfg.save_obs_infer:
-        if trial_number == 0:
-            obs_infer_allCV.to_csv(f"{cfg.log_path}/obs_infer_allCV_best{suffix}.csv")
-
-        elif is_improved_score(
-            direction=cfg.direction,
-            before=trial.study.best_value,
-            after=scores_dict[cfg.best_criteria],
-        ):
-            os.remove(f"{cfg.log_path}/obs_infer_allCV_best{suffix}.csv")
-            obs_infer_allCV.to_csv(f"{cfg.log_path}/obs_infer_allCV_best{suffix}.csv")
 
     # save trVal curve png
     if cfg.is_deeplearning:
@@ -851,11 +824,8 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
                 f"{cfg.log_path}/loss_metric_plot_best.jpg",
             )
 
-    # do visualize some time series results
-    if cfg.draw_sample_images:
-        print("drawing timeseries plots start")
-        draw_sample_images(cfg, obs_infer_allCV)
-        print("drawing timeseries plots done")
+    # visualize some results
+    draw_sample_images(cfg, gt_infer_or_None)
 
     return scores_dict[cfg.best_criteria]
 

@@ -54,7 +54,9 @@ class_weight_regulator: 1 # tuning parameter로 바꿈.
 # -----------------------  deep learning setting
 # deep learning augmentation setting
 options_dataloader_img:
-  # resize_len: 256
+  original_width: 801
+  original_height: 401
+  resize_len: 256
   hflip_proba: 0.5
   random_rotate_angle: 90 # degree
   # img_mean: [0.4715809, 0.48081356, 0.4749074]
@@ -112,7 +114,7 @@ save_dir: ./results/${exp_name}
 # utils
 timeout: null  # python의 None
 save_tr_val_curve: true
-save_obs_infer: true
+save_obs_infer: false
 save_model: true
 
 refit: false

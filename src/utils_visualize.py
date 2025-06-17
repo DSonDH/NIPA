@@ -1,7 +1,11 @@
+import os
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.font_manager
+from mpl_toolkits.axes_grid1 import make_axes_locatable
+from matplotlib.colors import LogNorm
+from mpl_toolkits.basemap import Basemap
 
 from omegaconf import OmegaConf
 
@@ -44,7 +48,7 @@ def draw_tr_val_curve(cfg: OmegaConf, record: dict) -> None:
     ax[1].xaxis.set_tick_params(labelsize=tick_size)
 
     plt.suptitle(
-        f"Trial#{cfg.trial_number} {cfg.exp_name} {cfg.station}",
+        f"Trial#{cfg.trial_number} {cfg.exp_name} {cfg.site}",
         fontsize=font_size,
         weight=weight,
     )
@@ -54,140 +58,104 @@ def draw_tr_val_curve(cfg: OmegaConf, record: dict) -> None:
     plt.close()
 
 
-def draw_time_series_data_and_save(
-    data1: pd.DataFrame,
-    data2: pd.DataFrame,
-    data_other1: pd.DataFrame = None,
-    data_other2: pd.DataFrame = None,
-    data_other3: pd.DataFrame = None,
-    x: np.ndarray = None,
-    title: str = "",
-    is_twin_x: bool = False,
-    x_label_name: str = None,
-    y_label_name: str = None,
-    label_name1: str = None,
-    label_name2: str = None,
-    label_other_name1: str = None,
-    label_other_name2: str = None,
-    label_other_name3: str = None,
-    figsize: tuple = (10, 3),
-    draw_legend: bool = True,
-    legend_bbox_to_anchor: tuple = (0.5, 0.9),  # 가로 세로
-    legend_ncols: int = 2,
-    legend_mode: str = None,
-    legend_loc: str = "center",
-    legend_fontsize: int = 15,
-    x_ticks: list = None,
-    xticklabels: list = None,
-    dpi: int = 100,
-    dot_size: float = 10,
-    line_alpha: float = 1.0,
-    line_width: float = 1.5,
-    zorder_plot: int = 0,
-    zorder_scatter: int = 0,
-    y_range: list = None,
-    suptitle: str = "",
-    suptitle_size: int = 10,
-    plot_marker: str = "--^",
-    groundTruth_color: str = "r",
-    line_color: str = "black",
-    scatter_color1: str = "b",
-    scatter_color2: str = "grean",
-    scatter_color3: str = "peru",
-    scatter_marker1: str = "d",
-    scatter_marker2: str = "X",
-    scatter_marker3: str = "o",
-    scatter_marker4: str = "*",
-    save_path: str = "./default_image_name.jpg",
-) -> None:
-    fig, axs = plt.subplots(nrows=1, figsize=figsize)  # , sharex=True
+def draw_sample_images(cfg: OmegaConf, gt_infer_or_None: dict) -> None:
+    if gt_infer_or_None is None:
+        print("gt_infer_or_None is None, skipping sample image drawing.")
+        return
 
-    # axs.set_title(title)
-    axs.set_xlabel(x_label_name)
-    axs.set_ylabel(y_label_name)
+    gt = gt_infer_or_None["gt"]
+    infer = gt_infer_or_None["infer"]
+    times = gt_infer_or_None["times"]
 
-    axs.scatter(
-        x,
-        data1,
-        label=f"{label_name1}",
-        c=groundTruth_color,
-        s=dot_size * 2,
-        marker=scatter_marker1,
-        zorder=zorder_scatter,
-    )
+    assert len(gt) == len(infer), "Ground truth and inference lengths do not match."
 
-    if data2 is not None:
-        axs.plot(
-            x,
-            data2,
-            plot_marker,
-            label=f"{label_name2}",
-            color=line_color,
-            alpha=line_alpha,
-            linewidth=line_width,
-            zorder=zorder_plot,
-        )
+    if not os.path.exists(f"./results/{cfg.exp_name}"):
+        os.makedirs(f"./results/{cfg.exp_name}")
+    
+    norm = LogNorm(vmin=0.1, vmax=15.0)  # vmin must be >0 for LogNorm
+    ticks = [0.01, 0.1, 1, 5, 10, 15]
 
-    if data_other1 is not None:
-        axs.scatter(
-            x,
-            data_other1,
-            label=f"{label_other_name1}",
-            c=scatter_color1,
-            s=dot_size * 2,
-            marker=scatter_marker2,
-            zorder=zorder_scatter,
-        )
+    for i in range(0, gt.shape[0], 10):
+        time_idx = times[i]
+        fig, ax = plt.subplots(figsize=(18, 7), ncols=3, nrows=2)
 
-    if data_other2 is not None:
-        axs.scatter(
-            x,
-            data_other2,
-            label=f"{label_other_name2}",
-            c=scatter_color2,
-            s=dot_size,
-            marker=scatter_marker3,
-            zorder=zorder_scatter,
-        )
+        # 첫 행: 1, 3, 5시간 infer 결과
+        for j, hour in enumerate([1, 3, 5]):
+            tmp_infer = infer[i, j, ...]
+            tmp_gt = gt[i, j, ...]
 
-    if data_other3 is not None:
-        axs.scatter(
-            x,
-            data_other3,
-            label=f"{label_other_name3}",
-            c=scatter_color3,
-            s=dot_size,
-            marker=scatter_marker4,
-            zorder=zorder_scatter,
-        )
+            # FIXME: model output은 nan아닌 값으로 채워져서 적용안됨...
+            # # tmp_gt가 nan인 구역 tmp_infer도 nan으로 설정
+            # tmp_infer[np.isnan(tmp_gt)] = np.nan
 
-    if y_range is not None:
-        axs.set_ylim(y_range)
-    if x_ticks is not None:
-        axs.set_xticks(x_ticks)
-    if xticklabels is not None:
-        axs.set_xticklabels(xticklabels)  # fontsize=12
+            # Draw inference
+            img = ax[0, j].imshow(
+                tmp_infer, label=f"Infer {hour}H", norm=norm, cmap="jet"
+            )
+            divider = make_axes_locatable(ax[0, j])
+            cax = divider.append_axes("right", size="5%", pad=0.05)
+            cbar = plt.colorbar(img, cax=cax, ticks=ticks)
+            ax[0, j].set_title(f"Inference {hour}H", fontsize=18)
 
-    if draw_legend:
-        axs.legend(
-            bbox_to_anchor=legend_bbox_to_anchor,
-            loc=legend_loc,
-            ncol=legend_ncols,
-            mode=legend_mode,
-            fontsize=legend_fontsize,
-        ).set_zorder(20)
-    axs.grid(which="major", linestyle="-", linewidth="1.", color="gray")
-    axs.grid(which="minor", linestyle=":", linewidth="0.1", color="black")
-    axs.minorticks_on()
+            # Draw ground truth
+            img2 = ax[1, j].imshow(tmp_gt, label=f"GT {hour}H", norm=norm, cmap="jet")
+            divider2 = make_axes_locatable(ax[1, j])
+            cax2 = divider2.append_axes("right", size="5%", pad=0.05)
+            cbar2 = plt.colorbar(img2, cax=cax2, ticks=ticks)
+            ax[1, j].set_title(f"Ground Truth {hour}H", fontsize=18)
 
-    plt.suptitle(suptitle, fontsize=suptitle_size)
-    plt.title(title, fontsize=suptitle_size)
-    plt.tight_layout()
+        plt.suptitle(f"Chlorophyll- Concentration: {time_idx}", fontsize=24)
+        plt.tight_layout()
+        plt.savefig(f"./results/{cfg.exp_name}/{cfg.site}_{time_idx}.png")
+        plt.close()
 
-    # TODO save도 따로 함수로 만들까 .. 저장할 개체, 저장 경로, dpi등 조절할게 나름 있는데
-    plt.savefig(save_path, dpi=dpi)
-    plt.close()
+        # TODO: warning message: Font 'default' does not have a glyph for 
+        # '\u2212' [U+2212], substituting with a dummy symbol.
 
+        # TODO: 한국 지도 추가하기?
+        # def draw_img(lat, lon, chla, title: str = "", fname: str = "img.png") -> None:
+        #     """png 이미지 저장"""
+        #     plt.ioff()
+        #     plt.figure(figsize=(10, 8))
+        #     plt.title(title)
+        #     map = Basemap(
+        #         projection="merc",
+        #         llcrnrlat=np.nanmin(lat),
+        #         urcrnrlat=np.nanmax(lat),
+        #         llcrnrlon=np.nanmin(lon),
+        #         urcrnrlon=np.nanmax(lon),
+        #         resolution="h",
+        #     )
+        #     map.drawcoastlines()
+        #     map.drawcountries()
+        #     map.fillcontinents(color="lightgray")
 
-def draw_sample_images():
-    ...
+        #     # 위경도 표시
+        #     parallels = np.arange(-80.0, 80.0, 5)
+        #     map.drawparallels(parallels, labels=[1, 0, 0, 0], linewidth=0.1)
+        #     meridians = np.arange(-180.0, 180.0, 5)
+        #     map.drawmeridians(meridians, labels=[True, False, False, True], linewidth=0.1)
+
+        #     x, y = map(lon, lat)
+
+        #     # norm = basemap_cmap_norm(vmax=20)
+        #     # pcm = map.pcolormesh(x, y, chla, cmap="jet", norm=norm)
+        #     # basemap_colorbar(pcm, applyNorm=True, label="Chl-a $(mg/m^3)$")
+
+        #     norm = LogNorm(vmin=0.01, vmax=20.1)
+        #     pcm = map.pcolormesh(x, y, chla, cmap="jet", norm=norm)
+        #     ax = plt.gca()
+        #     divider = make_axes_locatable(ax)
+        #     cax = divider.append_axes("right", size="5%", pad=0.05)
+        #     cb = plt.colorbar(
+        #         pcm,
+        #         cax=cax,
+        #         label="Chl-a $(mg/m^3)$",
+        #         ticks=[0.01, 0.1, 1, 5, 10, 15, 20],
+        #         format="%.1f",
+        #     )
+
+        #     plt.tight_layout()
+        #     plt.savefig(fname)
+        #     plt.close()
+        #     del map
