@@ -342,11 +342,9 @@ def draw_sample_RMSE_images(
         cb.set_ticks([0, 0.6, 1.2, 1.8, 2.4, 3.0])
         cb.ax.yaxis.set_major_formatter(plt.FormatStrFormatter("%.1f"))
         cb.ax.tick_params(labelsize=fs)
-        cb.set_label("RMSE (mg/m^3)", fontsize=fs, weight="bold")
+        cb.set_label("RMSE $(mg/m^3)$", fontsize=fs, weight="bold")
 
-        plt.savefig(
-            f"./results/{cfg.exp_name}/RMSE_Corr/{cfg.site}_{time_idx}_rmse.png"
-        )
+        plt.savefig(f"./results/{cfg.exp_name}/{cfg.site}_{time_idx}_rmse.png")
         plt.close()
 
     # global average RMSE
@@ -419,8 +417,8 @@ def draw_sample_RMSE_images(
     cb.set_ticks([0, 0.6, 1.2, 1.8, 2.4, 3.0])
     cb.ax.yaxis.set_major_formatter(plt.FormatStrFormatter("%.1f"))
     cb.ax.tick_params(labelsize=fs)
-    cb.set_label(f"RMSE (mg/m^3)", fontsize=fs, weight="bold")
-    plt.savefig(f"./results/{cfg.exp_name}/RMSE_Corr/global_average_rmse_subplot.png")
+    cb.set_label(f"RMSE $(mg/m^3)$", fontsize=fs, weight="bold")
+    plt.savefig(f"./results/{cfg.exp_name}/global_average_rmse_subplot.png")
     plt.close()
 
 
@@ -498,8 +496,8 @@ def draw_sample_scatter_plot(
             cbar_pad = 0.04  # FIXME:
             font_weight = "bold"
             font_size = fs
-            xlabel = "Chl-a Ground Truth (mg/m^3)"
-            ylabel = "Chl-a Prediction (mg/m^3)"
+            xlabel = "Chl-a Ground Truth $(mg/m^3)$"
+            ylabel = "Chl-a Prediction $(mg/m^3)$"
 
             data1 = tmp_gt_valid
             data2 = tmp_infer_valid
@@ -557,8 +555,8 @@ def draw_sample_scatter_plot(
             )
             ax.set_xlim(0, max_value)
             ax.set_ylim(0, max_value)
-            ax.set_xlabel("Chl-a Ground Truth (mg/m^3)", fontsize=fs)
-            ax.set_ylabel("Chl-a Prediction (mg/m^3)", fontsize=fs)
+            ax.set_xlabel("Chl-a Ground Truth $(mg/m^3)$", fontsize=fs)
+            ax.set_ylabel("Chl-a Prediction $(mg/m^3)$", fontsize=fs)
             ax.set_title(
                 f"Chl-a Prediction for D+{day} Correlation: {corr:0.3f}", fontsize=fs
             )
@@ -576,85 +574,92 @@ def draw_sample_scatter_plot(
         plt.close()
 
     # Global average scatter plot
-    global_gt = np.concatenate([m[0] for m in global_maps])
-    global_infer = np.concatenate([m[1] for m in global_maps])
-    valid_mask = ~np.isnan(global_gt) & ~np.isnan(global_infer)
-    global_gt_valid = global_gt[valid_mask]
-    global_infer_valid = global_infer[valid_mask]
+    # Draw global average scatter plots for each day (1, 3, 5) in subplots
+    fig, axes = plt.subplots(1, n_cols, figsize=(10 * n_cols, 10))
+    for idx_ax in range(n_cols):
+        if idx_ax == 0:
+            day = 1
+        elif idx_ax == 1:
+            day = 3
+        elif idx_ax == 2:
+            day = 5
 
-    hist_bins = counts * 3
-    x_range = (0.01, max_value)
-    y_range = (0.01, max_value)
-    cbar_min = 1
-    cbar_max = counts * 3  # FIXME:
-    cbar_fraction = 0.046  # FIXME:
-    cbar_pad = 0.04  # FIXME:
-    font_weight = "bold"
-    font_size = fs
-    xlabel = "Chl-a Ground Truth (mg/m^3)"
-    ylabel = "Chl-a Prediction (mg/m^3)"
-    data1 = global_gt_valid
-    data2 = global_infer_valid
+        # Collect all gt/infer for this day across all samples
+        gt_all = []
+        infer_all = []
+        for m in global_maps[idx_ax::n_cols]:
+            gt_all.append(m[0])
+            infer_all.append(m[1])
 
-    fig, ax = plt.subplots(figsize=(10, 8))
-    c1 = np.histogram2d(
-        data1,
-        data2,
-        bins=hist_bins,
-        range=[x_range, y_range],
-    )
-    # c1[0][c1[0] == 0] = np.nan
-    x2, y2 = np.meshgrid(c1[2], c1[1])
+        global_gt = np.concatenate(gt_all)
+        global_infer = np.concatenate(infer_all)
+        valid_mask = ~np.isnan(global_gt) & ~np.isnan(global_infer)
+        global_gt_valid = global_gt[valid_mask]
+        global_infer_valid = global_infer[valid_mask]
 
-    # # Set log scale for both axes
-    # ax.set_xscale("log")
-    # ax.set_yscale("log")
+        hist_bins = counts * 3  # TODO: 2
+        x_range = (0.01, max_value)
+        y_range = (0.01, max_value)
+        cbar_min = 1
+        cbar_max = counts * 3  # TODO: 2
+        cbar_fraction = 0.046
+        cbar_pad = 0.04
+        font_weight = "bold"
+        font_size = fs
+        xlabel = "Chl-a Ground Truth $(mg/m^3)$"
+        ylabel = "Chl-a Prediction $(mg/m^3)$"
+        data1 = global_gt_valid
+        data2 = global_infer_valid
 
-    cax = ax.pcolor(x2, y2, c1[0].T, cmap=plt.cm.jet, vmin=cbar_min, vmax=cbar_max)
-    cbar = fig.colorbar(cax, ax=ax, fraction=cbar_fraction, pad=cbar_pad)
-    cbar.set_label("Number of data", weight=font_weight, fontsize=font_size)
-    ax.plot(x_range, y_range, "r", lw=1, alpha=1.0)
-    ax.set_xlim(x_range)
-    ax.set_ylim(y_range)
-    ax.set_xlabel(xlabel, weight=font_weight, fontsize=font_size)
-    ax.set_ylabel(ylabel, weight=font_weight, fontsize=font_size)
-    ax.set_aspect("equal")
-    # Trend line (linear regression)
-    if len(global_gt_valid) > 1:
-        coef = np.polyfit(global_gt_valid, global_infer_valid, 1)
-        poly1d_fn = np.poly1d(coef)
-        sign = "+" if coef[1] >= 0 else "-"
-        x_vals = np.linspace(0, max_value, 100)
-        ax.plot(
-            x_vals,
-            poly1d_fn(x_vals),
-            color="green",
-            linestyle="-",
-            label=f"Trend: y={coef[0]:.2f}x{sign}{coef[1]:.2f}",
+        ax = axes[idx_ax]
+        c1 = np.histogram2d(
+            data1,
+            data2,
+            bins=hist_bins,
+            range=[x_range, y_range],
         )
-        # Correlation coefficient
-        corr = np.corrcoef(global_gt_valid, global_infer_valid)[0, 1]
-    # y=x line
-    ax.plot(
-        [0, max_value],
-        [0, max_value],
-        color="red",
-        linestyle="--",
-        label="y=x",
-    )
-    ax.set_xlim(0, max_value)
-    ax.set_ylim(0, max_value)
-    ax.set_xlabel("Chl-a Ground Truth (mg/m^3)", fontsize=fs)
-    ax.set_ylabel("Chl-a Prediction (mg/m^3)", fontsize=fs)
-    ax.set_title(f"2023 Average Chl-a Prediction, Corr: {corr:.3f}", fontsize=fs)
-    # ax.legend(fontsize=fs)
-    ax.tick_params(labelsize=fs)
-    ax.grid(True, linestyle="--", alpha=0.5)
-    ax.set_aspect("equal", adjustable="box")
-    ax.set_xticks(np.arange(0, max_value + 1, 5))
-    ax.set_yticks(np.arange(0, max_value + 1, 5))
-    ax.xaxis.set_major_formatter(plt.FormatStrFormatter("%.1f"))
-    ax.yaxis.set_major_formatter(plt.FormatStrFormatter("%.1f"))
+        x2, y2 = np.meshgrid(c1[2], c1[1])
+
+        cax = ax.pcolor(x2, y2, c1[0].T, cmap=plt.cm.jet, vmin=cbar_min, vmax=cbar_max)
+        cbar = fig.colorbar(cax, ax=ax, fraction=cbar_fraction, pad=cbar_pad)
+        cbar.set_label("Number of data", weight=font_weight, fontsize=font_size)
+        ax.plot(x_range, y_range, "r", lw=1, alpha=1.0)
+        ax.set_xlim(x_range)
+        ax.set_ylim(y_range)
+        ax.set_xlabel(xlabel, weight=font_weight, fontsize=font_size)
+        ax.set_ylabel(ylabel, weight=font_weight, fontsize=font_size)
+        ax.set_aspect("equal")
+        # Trend line (linear regression)
+        if len(global_gt_valid) > 1:
+            coef = np.polyfit(global_gt_valid, global_infer_valid, 1)
+            poly1d_fn = np.poly1d(coef)
+            sign = "+" if coef[1] >= 0 else "-"
+            x_vals = np.linspace(0, max_value, 100)
+            ax.plot(
+                x_vals,
+                poly1d_fn(x_vals),
+                color="green",
+                linestyle="-",
+                label=f"Trend: y={coef[0]:.2f}x{sign}{coef[1]:.2f}",
+            )
+            # Correlation coefficient
+            corr = np.corrcoef(global_gt_valid, global_infer_valid)[0, 1]
+
+        ax.set_xlim(0, max_value)
+        ax.set_ylim(0, max_value)
+        ax.set_xlabel("Chl-a Ground Truth $(mg/m^3)$", fontsize=fs)
+        ax.set_ylabel("Chl-a Prediction $(mg/m^3)$", fontsize=fs)
+        ax.set_title(f"D+{day} 2023 Average Corr: {corr:.3f}", fontsize=fs)
+        # ax.legend(fontsize=fs)
+        ax.tick_params(labelsize=fs)
+        ax.grid(True, linestyle="--", alpha=0.5)
+        ax.set_aspect("equal", adjustable="box")
+        ax.set_xticks(np.arange(0, max_value + 1, 5))
+        if idx_ax == 0:
+            ax.set_yticks(np.arange(0, max_value + 1, 5))
+        ax.xaxis.set_major_formatter(plt.FormatStrFormatter("%.1f"))
+        ax.yaxis.set_major_formatter(plt.FormatStrFormatter("%.1f"))
+
     plt.tight_layout()
     plt.savefig(f"./results/{cfg.exp_name}/global_average_scatter_plot.png")
     plt.close()

@@ -25,8 +25,8 @@ if __name__ == "__main__":
     station = "Jeonnam"
     exp_name = "MogaNet_chla"
 
-    if not os.path.exists(f"results/{exp_name}/RMSE_Corr"):
-        os.makedirs(f"results/{exp_name}/RMSE_Corr")
+    if not os.path.exists(f"results/{exp_name}"):
+        os.makedirs(f"results/{exp_name}")
 
     _log_path = f"outputs/log_{exp_name}/{station}/"
     files = [config_file for config_file in Path(_log_path).glob("**/used_params.yaml")]
@@ -49,23 +49,23 @@ if __name__ == "__main__":
     # data_providers = joblib.load(f"{log_path}/data_providers_cv1.h5")
     # dataset_te = data_providers["dataset_te"]
 
-    # draw_sample_images(
-    #     cfg,
-    #     gt_infer_or_None={
-    #         "gt": y_te,
-    #         "infer": infer_te,
-    #         "times": times,
-    #     },
-    # )
+    draw_sample_images(
+        cfg,
+        gt_infer_or_None={
+            "gt": y_te,
+            "infer": infer_te,
+            "times": times,
+        },
+    )
 
-    # draw_sample_RMSE_images(
-    #     cfg,
-    #     gt_infer_or_None={
-    #         "gt": y_te,
-    #         "infer": infer_te,
-    #         "times": times,
-    #     },
-    # )
+    draw_sample_RMSE_images(
+        cfg,
+        gt_infer_or_None={
+            "gt": y_te,
+            "infer": infer_te,
+            "times": times,
+        },
+    )
 
     draw_sample_scatter_plot(
         cfg,
