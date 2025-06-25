@@ -60,7 +60,9 @@ def draw_tr_val_curve(cfg: OmegaConf, record: dict) -> None:
     plt.close()
 
 
-def draw_sample_images(cfg: OmegaConf, gt_infer_or_None: dict) -> None:
+def draw_sample_images(
+    cfg: OmegaConf, gt_infer_or_None: dict, sampling_rate: int = 10
+) -> None:
     if gt_infer_or_None is None:
         print("gt_infer_or_None is None, skipping sample image drawing.")
         return
@@ -96,8 +98,9 @@ def draw_sample_images(cfg: OmegaConf, gt_infer_or_None: dict) -> None:
     fs = 24  # font size
     n_cols = 3
 
-    for i in range(0, gt.shape[0], 10):
+    for i in range(0, gt.shape[0], sampling_rate):
         time_idx = times[i]
+        print(f"Now drawing {time_idx}")
 
         # ======================= Create figure and axes =======================
         fig = plt.figure(figsize=(30, 15))
@@ -208,4 +211,450 @@ def draw_sample_images(cfg: OmegaConf, gt_infer_or_None: dict) -> None:
         plt.savefig(f"./results/{cfg.exp_name}/{cfg.site}_{time_idx}.png")
         plt.close()
 
-        # TODO:FIXME: scatter plot추가
+
+def draw_sample_RMSE_images(
+    cfg: OmegaConf, gt_infer_or_None: dict, sampling_rate: int = 10
+) -> None:
+    if gt_infer_or_None is None:
+        print("gt_infer_or_None is None, skipping sample image drawing.")
+        return
+
+    if not os.path.exists(f"./results/{cfg.exp_name}"):
+        os.makedirs(f"./results/{cfg.exp_name}")
+
+    # prepare objects for drawing
+    gt = gt_infer_or_None["gt"]
+    infer = gt_infer_or_None["infer"]
+    times = gt_infer_or_None["times"]
+    assert len(gt) == len(infer), "Ground truth and inference lengths do not match."
+
+    y_org = joblib.load(f"./data/chla_interp_finished.pkl")
+    _indices_org = pd.date_range(
+        start=cfg.experiment_start_date,
+        end=cfg.experiment_end_date,
+        freq=cfg.time_interval,
+        inclusive="left",
+    )
+
+    lat_range = (33.8, 34.8)
+    lon_range = (125.5, 127.5)
+    interval = 0.0025
+    lat_grid = np.arange(lat_range[0], lat_range[1] + interval, interval)
+    lon_grid = np.arange(lon_range[0], lon_range[1] + interval, interval)
+    lat_grid_dup = np.tile(lat_grid, (y_org.shape[2], 1)).T[::-1, :]
+    lon_grid_dup = np.tile(lon_grid, (y_org.shape[1], 1))
+
+    norm = plt.Normalize(vmin=0, vmax=3.0)  # Even interval for RMSE visualization
+    parallels = np.arange(33.7, 34.8, 0.3)
+    meridians = np.arange(125.75, 127.65, 0.5)
+    fs = 24  # font size
+    n_cols = 3
+
+    # Prepare to collect RMSE maps for global average
+    rmse_maps = []
+    for i in range(0, gt.shape[0], sampling_rate):
+
+        # if i > sampling_rate * 1:  # TODO FIXME for debugging, remove later
+        #     break
+
+        time_idx = times[i]
+        print(f"Now drawing {time_idx}")
+
+        # ======================= Create figure and axes =======================
+        fig = plt.figure(figsize=(30, 10))
+        grid = ImageGrid(
+            fig,
+            111,
+            nrows_ncols=(1, n_cols),
+            axes_pad=0.6,
+            share_all=True,
+            cbar_location="right",
+            cbar_mode="single",
+            cbar_size="3%",
+            cbar_pad=0.3,
+        )
+
+        # 첫 행: 1, 3, 5일 infer 결과
+        for idx_ax in range(n_cols):
+            if idx_ax == 0:
+                day = 1
+            elif idx_ax == 1:
+                day = 3
+            elif idx_ax == 2:
+                day = 5
+
+            ax = grid[idx_ax]
+
+            tmp_infer = infer[i, idx_ax, ...]
+            tmp_gt = gt[i, idx_ax, ...]
+            indices_org_future = time_idx + pd.Timedelta(day, unit=f"days")
+            idx_org_tmp = _indices_org.get_loc(indices_org_future)
+            tmp_gt_org = y_org[idx_org_tmp, :, :]
+
+            nan_mask = np.isnan(tmp_gt_org)
+            tmp_gt[nan_mask] = np.nan
+            tmp_infer[nan_mask] = np.nan
+
+            # Calculate RMSE
+            rmse_value = np.sqrt(np.nanmean((tmp_infer - tmp_gt) ** 2))
+            rmse_map = np.abs(tmp_infer - tmp_gt)
+            rmse_maps.append(rmse_map)
+
+            # ========== Draw RMSE ==========
+            map_rmse = Basemap(
+                projection="merc",
+                llcrnrlat=np.nanmin(lat_grid_dup),
+                urcrnrlat=np.nanmax(lat_grid_dup),
+                llcrnrlon=np.nanmin(lon_grid_dup),
+                urcrnrlon=np.nanmax(lon_grid_dup),
+                resolution="h",
+                ax=ax,
+            )
+            x_rmse, y_rmse = map_rmse(lon_grid_dup, lat_grid_dup)
+            # RMSE map: pixel-wise RMSE (here, just a scalar, so plot as text)
+            img_rmse = ax.pcolormesh(
+                x_rmse,
+                y_rmse,
+                rmse_map,
+                cmap="jet",
+                shading="auto",
+                norm=norm,
+            )
+            map_rmse.drawcoastlines()
+            map_rmse.drawcountries()
+            map_rmse.fillcontinents(color="lightgray")
+            ax.set_title(
+                f"Chl-a Prediction for D+{day}\n(RMSE={rmse_value:.3f})",
+                fontsize=fs + 2,
+            )
+
+            # Set shared x/y ticks for selected axes
+            if idx_ax == 0:
+                map_rmse.drawparallels(
+                    parallels, labels=[1, 0, 0, 0], fontsize=fs, linewidth=0.1
+                )
+            map_rmse.drawmeridians(
+                meridians, labels=[0, 0, 0, 1], fontsize=fs, linewidth=0.1
+            )
+
+        cb = ax.cax.colorbar(img_rmse)
+        ax.cax.toggle_label(True)
+        cb.set_ticks([0, 0.6, 1.2, 1.8, 2.4, 3.0])
+        cb.ax.yaxis.set_major_formatter(plt.FormatStrFormatter("%.1f"))
+        cb.ax.tick_params(labelsize=fs)
+        cb.set_label("RMSE (mg/m^3)", fontsize=fs, weight="bold")
+
+        plt.savefig(
+            f"./results/{cfg.exp_name}/RMSE_Corr/{cfg.site}_{time_idx}_rmse.png"
+        )
+        plt.close()
+
+    # global average RMSE
+    assert len(rmse_maps) % 3 == 0
+    items_1h = [rmse_maps[i] for i in range(len(rmse_maps)) if i % 3 == 0]
+    items_3h = [rmse_maps[i] for i in range(len(rmse_maps)) if i % 3 == 1]
+    items_5h = [rmse_maps[i] for i in range(len(rmse_maps)) if i % 3 == 2]
+
+    global_rmse_1h = np.nanmean(items_1h)
+    global_rmse_3h = np.nanmean(items_3h)
+    global_rmse_5h = np.nanmean(items_5h)
+    global_rmse_map_1h = np.nanmean(np.array(items_1h), axis=0)
+    global_rmse_map_3h = np.nanmean(np.array(items_3h), axis=0)
+    global_rmse_map_5h = np.nanmean(np.array(items_5h), axis=0)
+
+    # Draw global average RMSE maps for 1d, 3d, 5d in a single row with one colorbar on the right
+    global_rmse_maps = [
+        (global_rmse_map_1h, global_rmse_1h, "1d"),
+        (global_rmse_map_3h, global_rmse_3h, "3d"),
+        (global_rmse_map_5h, global_rmse_5h, "5d"),
+    ]
+    fig = plt.figure(figsize=(30, 10))
+    grid = ImageGrid(
+        fig,
+        111,
+        nrows_ncols=(1, 3),
+        axes_pad=0.6,
+        share_all=True,
+        cbar_location="right",
+        cbar_mode="single",
+        cbar_size="3%",
+        cbar_pad=0.3,
+    )
+    img_global = None
+    for idx, (rmse_map, rmse_scalar, label) in enumerate(global_rmse_maps):
+        ax = grid[idx]
+        map_global = Basemap(
+            projection="merc",
+            llcrnrlat=np.nanmin(lat_grid_dup),
+            urcrnrlat=np.nanmax(lat_grid_dup),
+            llcrnrlon=np.nanmin(lon_grid_dup),
+            urcrnrlon=np.nanmax(lon_grid_dup),
+            resolution="h",
+            ax=ax,
+        )
+        x_global, y_global = map_global(lon_grid_dup, lat_grid_dup)
+        img_global = ax.pcolormesh(
+            x_global,
+            y_global,
+            rmse_map,
+            cmap="jet",
+            shading="auto",
+            norm=norm,
+        )
+        map_global.drawcoastlines()
+        map_global.drawcountries()
+        map_global.fillcontinents(color="lightgray")
+        ax.set_title(
+            f"Chl-a Prediction for (D+{label})\n(RMSE={rmse_scalar:.3f})",
+            fontsize=fs + 2,
+        )
+        if idx == 0:
+            map_global.drawparallels(
+                parallels, labels=[1, 0, 0, 0], fontsize=fs, linewidth=0.1
+            )
+        map_global.drawmeridians(
+            meridians, labels=[0, 0, 0, 1], fontsize=fs, linewidth=0.1
+        )
+    cb = grid.cbar_axes[0].colorbar(img_global)
+    cb.set_ticks([0, 0.6, 1.2, 1.8, 2.4, 3.0])
+    cb.ax.yaxis.set_major_formatter(plt.FormatStrFormatter("%.1f"))
+    cb.ax.tick_params(labelsize=fs)
+    cb.set_label(f"RMSE (mg/m^3)", fontsize=fs, weight="bold")
+    plt.savefig(f"./results/{cfg.exp_name}/RMSE_Corr/global_average_rmse_subplot.png")
+    plt.close()
+
+
+def draw_sample_scatter_plot(
+    cfg: OmegaConf, gt_infer_or_None: dict, sampling_rate: int = 10
+) -> None:
+    if gt_infer_or_None is None:
+        print("gt_infer_or_None is None, skipping sample image drawing.")
+        return
+
+    if not os.path.exists(f"./results/{cfg.exp_name}"):
+        os.makedirs(f"./results/{cfg.exp_name}")
+
+    # prepare objects for drawing
+    gt = gt_infer_or_None["gt"]
+    infer = gt_infer_or_None["infer"]
+    times = gt_infer_or_None["times"]
+    assert len(gt) == len(infer), "Ground truth and inference lengths do not match."
+
+    y_org = joblib.load(f"./data/chla_interp_finished.pkl")
+    _indices_org = pd.date_range(
+        start=cfg.experiment_start_date,
+        end=cfg.experiment_end_date,
+        freq=cfg.time_interval,
+        inclusive="left",
+    )
+
+    fs = 24  # font size
+    n_cols = 3
+    counts = 300  # Number of bins for histogram
+    max_value = 15
+    x_range = (0.01, max_value)
+    y_range = (0.01, max_value)
+
+    # Prepare to collect maps for global average
+    global_maps = []
+    for i in range(0, gt.shape[0], sampling_rate):
+        time_idx = times[i]
+        print(f"Now drawing {time_idx}")
+
+        fig, axes = plt.subplots(1, n_cols, figsize=(10 * n_cols, 8))
+        if n_cols == 1:
+            axes = [axes]
+
+        for idx_ax in range(n_cols):
+            if idx_ax == 0:
+                day = 1
+            elif idx_ax == 1:
+                day = 3
+            elif idx_ax == 2:
+                day = 5
+
+            tmp_infer = infer[i, idx_ax, ...]
+            tmp_gt = gt[i, idx_ax, ...]
+            indices_org_future = time_idx + pd.Timedelta(day, unit=f"days")
+            idx_org_tmp = _indices_org.get_loc(indices_org_future)
+            tmp_gt_org = y_org[idx_org_tmp, :, :]
+
+            nan_mask = np.isnan(tmp_gt_org)
+            tmp_gt[nan_mask] = np.nan
+            tmp_infer[nan_mask] = np.nan
+
+            # nan값 제외하고 scatter plot을 예측시간별로 그리기
+            valid_mask = ~np.isnan(tmp_gt) & ~np.isnan(tmp_infer)
+            tmp_gt_valid = tmp_gt[valid_mask]
+            tmp_infer_valid = tmp_infer[valid_mask]
+
+            global_maps.append((tmp_gt_valid, tmp_infer_valid))
+
+            # 2D histogram (density scatter) instead of scatter
+            hist_bins = counts
+            cbar_min = 1
+            cbar_max = counts
+            cbar_fraction = 0.046  # FIXME:
+            cbar_pad = 0.04  # FIXME:
+            font_weight = "bold"
+            font_size = fs
+            xlabel = "Chl-a Ground Truth (mg/m^3)"
+            ylabel = "Chl-a Prediction (mg/m^3)"
+
+            data1 = tmp_gt_valid
+            data2 = tmp_infer_valid
+
+            ax = axes[idx_ax]
+
+            # # Set log scale for both axes
+            # ax.set_xscale("log")
+            # ax.set_yscale("log")
+
+            c1 = np.histogram2d(
+                data1,
+                data2,
+                bins=hist_bins,
+                range=[x_range, y_range],
+            )
+            # c1[0][c1[0] == 0] = np.nan  # TODO:FIXME:
+            x2, y2 = np.meshgrid(c1[2], c1[1])
+
+            cax = ax.pcolor(
+                x2, y2, c1[0].T, cmap=plt.cm.jet, vmin=cbar_min, vmax=cbar_max
+            )
+            cbar = fig.colorbar(cax, ax=ax, fraction=cbar_fraction, pad=cbar_pad)
+            cbar.set_label("Number of data", weight=font_weight, fontsize=font_size)
+            ax.plot(x_range, y_range, "r", lw=1, alpha=1.0)
+            ax.set_xlim(x_range)
+            ax.set_ylim(y_range)
+            ax.set_xlabel(xlabel, weight=font_weight, fontsize=font_size)
+            ax.set_ylabel(ylabel, weight=font_weight, fontsize=font_size)
+            ax.set_aspect("equal")
+
+            # Trend line (linear regression)
+            if len(tmp_gt_valid) > 1:
+                coef = np.polyfit(tmp_gt_valid, tmp_infer_valid, 1)
+                poly1d_fn = np.poly1d(coef)
+                sign = "+" if coef[1] >= 0 else "-"
+                x_vals = np.linspace(0, max_value, 100)
+                ax.plot(
+                    x_vals,
+                    poly1d_fn(x_vals),
+                    color="green",
+                    linestyle="-",
+                    label=f"Trend: y={coef[0]:.2f}x{sign}{coef[1]:.2f}",
+                )
+                # Correlation coefficient
+                corr = np.corrcoef(tmp_gt_valid, tmp_infer_valid)[0, 1]
+
+            # y=x line
+            ax.plot(
+                [0, max_value],
+                [0, max_value],
+                color="red",
+                linestyle="--",
+                label="y=x",
+            )
+            ax.set_xlim(0, max_value)
+            ax.set_ylim(0, max_value)
+            ax.set_xlabel("Chl-a Ground Truth (mg/m^3)", fontsize=fs)
+            ax.set_ylabel("Chl-a Prediction (mg/m^3)", fontsize=fs)
+            ax.set_title(
+                f"Chl-a Prediction for D+{day} Correlation: {corr:0.3f}", fontsize=fs
+            )
+            # ax.legend(fontsize=fs)
+            ax.tick_params(labelsize=fs)
+            ax.grid(True, linestyle="--", alpha=0.5)
+            ax.set_aspect("equal", adjustable="box")
+            ax.set_xticks(np.arange(0, max_value + 1, 5))
+            ax.set_yticks(np.arange(0, max_value + 1, 5))
+            ax.xaxis.set_major_formatter(plt.FormatStrFormatter("%.1f"))
+            ax.yaxis.set_major_formatter(plt.FormatStrFormatter("%.1f"))
+
+        plt.tight_layout()
+        plt.savefig(f"./results/{cfg.exp_name}/{cfg.site}_{time_idx}_scatter.png")
+        plt.close()
+
+    # Global average scatter plot
+    global_gt = np.concatenate([m[0] for m in global_maps])
+    global_infer = np.concatenate([m[1] for m in global_maps])
+    valid_mask = ~np.isnan(global_gt) & ~np.isnan(global_infer)
+    global_gt_valid = global_gt[valid_mask]
+    global_infer_valid = global_infer[valid_mask]
+
+    hist_bins = counts * 3
+    x_range = (0.01, max_value)
+    y_range = (0.01, max_value)
+    cbar_min = 1
+    cbar_max = counts * 3  # FIXME:
+    cbar_fraction = 0.046  # FIXME:
+    cbar_pad = 0.04  # FIXME:
+    font_weight = "bold"
+    font_size = fs
+    xlabel = "Chl-a Ground Truth (mg/m^3)"
+    ylabel = "Chl-a Prediction (mg/m^3)"
+    data1 = global_gt_valid
+    data2 = global_infer_valid
+
+    fig, ax = plt.subplots(figsize=(10, 8))
+    c1 = np.histogram2d(
+        data1,
+        data2,
+        bins=hist_bins,
+        range=[x_range, y_range],
+    )
+    # c1[0][c1[0] == 0] = np.nan
+    x2, y2 = np.meshgrid(c1[2], c1[1])
+
+    # # Set log scale for both axes
+    # ax.set_xscale("log")
+    # ax.set_yscale("log")
+
+    cax = ax.pcolor(x2, y2, c1[0].T, cmap=plt.cm.jet, vmin=cbar_min, vmax=cbar_max)
+    cbar = fig.colorbar(cax, ax=ax, fraction=cbar_fraction, pad=cbar_pad)
+    cbar.set_label("Number of data", weight=font_weight, fontsize=font_size)
+    ax.plot(x_range, y_range, "r", lw=1, alpha=1.0)
+    ax.set_xlim(x_range)
+    ax.set_ylim(y_range)
+    ax.set_xlabel(xlabel, weight=font_weight, fontsize=font_size)
+    ax.set_ylabel(ylabel, weight=font_weight, fontsize=font_size)
+    ax.set_aspect("equal")
+    # Trend line (linear regression)
+    if len(global_gt_valid) > 1:
+        coef = np.polyfit(global_gt_valid, global_infer_valid, 1)
+        poly1d_fn = np.poly1d(coef)
+        sign = "+" if coef[1] >= 0 else "-"
+        x_vals = np.linspace(0, max_value, 100)
+        ax.plot(
+            x_vals,
+            poly1d_fn(x_vals),
+            color="green",
+            linestyle="-",
+            label=f"Trend: y={coef[0]:.2f}x{sign}{coef[1]:.2f}",
+        )
+        # Correlation coefficient
+        corr = np.corrcoef(global_gt_valid, global_infer_valid)[0, 1]
+    # y=x line
+    ax.plot(
+        [0, max_value],
+        [0, max_value],
+        color="red",
+        linestyle="--",
+        label="y=x",
+    )
+    ax.set_xlim(0, max_value)
+    ax.set_ylim(0, max_value)
+    ax.set_xlabel("Chl-a Ground Truth (mg/m^3)", fontsize=fs)
+    ax.set_ylabel("Chl-a Prediction (mg/m^3)", fontsize=fs)
+    ax.set_title(f"2023 Average Chl-a Prediction, Corr: {corr:.3f}", fontsize=fs)
+    # ax.legend(fontsize=fs)
+    ax.tick_params(labelsize=fs)
+    ax.grid(True, linestyle="--", alpha=0.5)
+    ax.set_aspect("equal", adjustable="box")
+    ax.set_xticks(np.arange(0, max_value + 1, 5))
+    ax.set_yticks(np.arange(0, max_value + 1, 5))
+    ax.xaxis.set_major_formatter(plt.FormatStrFormatter("%.1f"))
+    ax.yaxis.set_major_formatter(plt.FormatStrFormatter("%.1f"))
+    plt.tight_layout()
+    plt.savefig(f"./results/{cfg.exp_name}/global_average_scatter_plot.png")
+    plt.close()

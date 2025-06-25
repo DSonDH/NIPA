@@ -362,7 +362,6 @@ def pipeline_DL_kfoldCV(
                         np.array(indices_te) + cfg.seq_len - 1
                     ],
                     # dataloader에서 instance 뽑는 indexing 방식에 의해 보정이 필수임
-
                 },
             )
 
@@ -842,6 +841,10 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
             shutil.copy(
                 f"{cfg.log_path}/{trial_number}/loss_metric_plot.jpg",
                 f"{cfg.log_path}/loss_metric_plot_best.jpg",
+            )
+            joblib.dump(
+                gt_infer_or_None,
+                f"{cfg.log_path}/yTe_inferTe_dfTe_{trial_number}.pkl",
             )
 
     # visualize some results
