@@ -1,13 +1,15 @@
 import os
 import pandas as pd
-import numpy as np
+import joblib
 import matplotlib.pyplot as plt
 import matplotlib.font_manager
-from mpl_toolkits.axes_grid1 import make_axes_locatable
+from mpl_toolkits.axes_grid1 import make_axes_locatable, ImageGrid
 from matplotlib.colors import LogNorm
 from mpl_toolkits.basemap import Basemap
 
 from omegaconf import OmegaConf
+import numpy as np
+import copy
 
 FONT_NAME = "Time_New_Roman"
 fe = matplotlib.font_manager.FontEntry(
@@ -63,99 +65,147 @@ def draw_sample_images(cfg: OmegaConf, gt_infer_or_None: dict) -> None:
         print("gt_infer_or_None is None, skipping sample image drawing.")
         return
 
+    if not os.path.exists(f"./results/{cfg.exp_name}"):
+        os.makedirs(f"./results/{cfg.exp_name}")
+
+    # prepare objects for drawing
     gt = gt_infer_or_None["gt"]
     infer = gt_infer_or_None["infer"]
     times = gt_infer_or_None["times"]
-
     assert len(gt) == len(infer), "Ground truth and inference lengths do not match."
 
-    if not os.path.exists(f"./results/{cfg.exp_name}"):
-        os.makedirs(f"./results/{cfg.exp_name}")
-    
-    norm = LogNorm(vmin=0.1, vmax=15.0)  # vmin must be >0 for LogNorm
-    ticks = [0.01, 0.1, 1, 5, 10, 15]
+    y_org = joblib.load(f"./data/chla_interp_finished.pkl")
+    _indices_org = pd.date_range(
+        start=cfg.experiment_start_date,
+        end=cfg.experiment_end_date,
+        freq=cfg.time_interval,
+        inclusive="left",
+    )
+
+    lat_range = (33.8, 34.8)
+    lon_range = (125.5, 127.5)
+    interval = 0.0025
+    lat_grid = np.arange(lat_range[0], lat_range[1] + interval, interval)
+    lon_grid = np.arange(lon_range[0], lon_range[1] + interval, interval)
+    lat_grid_dup = np.tile(lat_grid, (y_org.shape[2], 1)).T[::-1, :]
+    lon_grid_dup = np.tile(lon_grid, (y_org.shape[1], 1))
+
+    norm = LogNorm(vmin=0.01, vmax=20.0)  # vmin must be >0 for LogNorm
+    parallels = np.arange(33.7, 34.8, 0.3)
+    meridians = np.arange(125.75, 127.65, 0.5)
+    fs = 24  # font size
+    n_cols = 3
 
     for i in range(0, gt.shape[0], 10):
         time_idx = times[i]
-        fig, ax = plt.subplots(figsize=(18, 7), ncols=3, nrows=2)
 
-        # 첫 행: 1, 3, 5시간 infer 결과
-        for j, hour in enumerate([1, 3, 5]):
-            tmp_infer = infer[i, j, ...]
-            tmp_gt = gt[i, j, ...]
+        # ======================= Create figure and axes =======================
+        fig = plt.figure(figsize=(30, 15))
+        grid = ImageGrid(
+            fig,
+            111,
+            nrows_ncols=(2, n_cols),
+            axes_pad=0.6,
+            share_all=True,
+            cbar_location="right",
+            cbar_mode="single",
+            cbar_size="3%",
+            cbar_pad=0.3,
+        )
 
-            # FIXME: model output은 nan아닌 값으로 채워져서 적용안됨...
-            # # tmp_gt가 nan인 구역 tmp_infer도 nan으로 설정
-            # tmp_infer[np.isnan(tmp_gt)] = np.nan
+        # 첫 행: 1, 3, 5일 infer 결과
+        for idx_ax in range(n_cols):
+            if idx_ax == 0:
+                day = 1
+            elif idx_ax == 1:
+                day = 3
+            elif idx_ax == 2:
+                day = 5
 
-            # Draw inference
-            img = ax[0, j].imshow(
-                tmp_infer, label=f"Infer {hour}H", norm=norm, cmap="jet"
+            ax = grid[idx_ax]
+            ax_gt = grid[idx_ax + n_cols]
+
+            tmp_infer = infer[i, idx_ax, ...]
+            tmp_gt = gt[i, idx_ax, ...]
+            indices_org_future = time_idx + pd.Timedelta(day, unit=f"days")
+            idx_org_tmp = _indices_org.get_loc(indices_org_future)
+            tmp_gt_org = y_org[idx_org_tmp, :, :]
+
+            nan_mask = np.isnan(tmp_gt_org)
+            tmp_gt[nan_mask] = np.nan
+            # tmp_gt = tmp_gt_org  # TODO FIXME for debugging
+            tmp_infer[nan_mask] = np.nan
+
+            # ========== Draw inference ==========
+            map = Basemap(
+                projection="merc",
+                llcrnrlat=np.nanmin(lat_grid_dup),
+                urcrnrlat=np.nanmax(lat_grid_dup),
+                llcrnrlon=np.nanmin(lon_grid_dup),
+                urcrnrlon=np.nanmax(lon_grid_dup),
+                resolution="h",
+                ax=ax,
             )
-            divider = make_axes_locatable(ax[0, j])
-            cax = divider.append_axes("right", size="5%", pad=0.05)
-            cbar = plt.colorbar(img, cax=cax, ticks=ticks)
-            ax[0, j].set_title(f"Inference {hour}H", fontsize=18)
+            x, y = map(lon_grid_dup, lat_grid_dup)
+            img = ax.pcolormesh(
+                x,
+                y,
+                tmp_infer,
+                norm=norm,
+                cmap="jet",
+                shading="auto",
+            )
+            map.drawcoastlines()
+            map.drawcountries()
+            map.fillcontinents(color="lightgray")
+            ax.set_title(f"Chl-a Prediction for D+{day}", fontsize=fs + 2)
 
-            # Draw ground truth
-            img2 = ax[1, j].imshow(tmp_gt, label=f"GT {hour}H", norm=norm, cmap="jet")
-            divider2 = make_axes_locatable(ax[1, j])
-            cax2 = divider2.append_axes("right", size="5%", pad=0.05)
-            cbar2 = plt.colorbar(img2, cax=cax2, ticks=ticks)
-            ax[1, j].set_title(f"Ground Truth {hour}H", fontsize=18)
+            # ========== Draw ground truth ==========
+            map_gt = Basemap(
+                projection="merc",
+                llcrnrlat=np.nanmin(lat_grid_dup),
+                urcrnrlat=np.nanmax(lat_grid_dup),
+                llcrnrlon=np.nanmin(lon_grid_dup),
+                urcrnrlon=np.nanmax(lon_grid_dup),
+                resolution="h",
+                ax=ax_gt,
+            )
+            x_gt, y_gt = map_gt(lon_grid_dup, lat_grid_dup)
+            img_gt = ax_gt.pcolormesh(
+                x_gt,
+                y_gt,
+                tmp_gt,
+                norm=norm,
+                cmap="jet",
+                shading="auto",
+            )
+            map_gt.drawcoastlines()
+            map_gt.drawcountries()
+            map_gt.fillcontinents(color="lightgray")
+            ax_gt.set_title(f"Chl-a GT for D+{day}", fontsize=fs + 2)
 
-        plt.suptitle(f"Chlorophyll- Concentration: {time_idx}", fontsize=24)
-        plt.tight_layout()
+            # Set shared x/y ticks for selected axes
+            if idx_ax == 0:
+                map.drawparallels(
+                    parallels, labels=[1, 0, 0, 0], fontsize=fs, linewidth=0.1
+                )
+                map_gt.drawparallels(
+                    parallels, labels=[1, 0, 0, 0], fontsize=fs, linewidth=0.1
+                )
+            map_gt.drawmeridians(
+                meridians, labels=[0, 0, 0, 1], fontsize=fs, linewidth=0.1
+            )
+
+        cb = ax.cax.colorbar(img_gt)
+        ax.cax.toggle_label(True)
+        cb.set_ticks([0.01, 0.1, 1, 5, 10, 15, 20])
+        cb.ax.yaxis.set_major_formatter(plt.FormatStrFormatter("%.1f"))
+        cb.ax.tick_params(labelsize=fs)
+        cb.set_label("Chl-a $(mg/m^3)$", fontsize=fs, weight="bold")
+
+        # plt.suptitle(f"Chl-a Concentration: {time_idx}", fontsize=22)
+        # plt.tight_layout()
         plt.savefig(f"./results/{cfg.exp_name}/{cfg.site}_{time_idx}.png")
         plt.close()
 
-        # TODO: warning message: Font 'default' does not have a glyph for 
-        # '\u2212' [U+2212], substituting with a dummy symbol.
-
-        # TODO: 한국 지도 추가하기?
-        # def draw_img(lat, lon, chla, title: str = "", fname: str = "img.png") -> None:
-        #     """png 이미지 저장"""
-        #     plt.ioff()
-        #     plt.figure(figsize=(10, 8))
-        #     plt.title(title)
-        #     map = Basemap(
-        #         projection="merc",
-        #         llcrnrlat=np.nanmin(lat),
-        #         urcrnrlat=np.nanmax(lat),
-        #         llcrnrlon=np.nanmin(lon),
-        #         urcrnrlon=np.nanmax(lon),
-        #         resolution="h",
-        #     )
-        #     map.drawcoastlines()
-        #     map.drawcountries()
-        #     map.fillcontinents(color="lightgray")
-
-        #     # 위경도 표시
-        #     parallels = np.arange(-80.0, 80.0, 5)
-        #     map.drawparallels(parallels, labels=[1, 0, 0, 0], linewidth=0.1)
-        #     meridians = np.arange(-180.0, 180.0, 5)
-        #     map.drawmeridians(meridians, labels=[True, False, False, True], linewidth=0.1)
-
-        #     x, y = map(lon, lat)
-
-        #     # norm = basemap_cmap_norm(vmax=20)
-        #     # pcm = map.pcolormesh(x, y, chla, cmap="jet", norm=norm)
-        #     # basemap_colorbar(pcm, applyNorm=True, label="Chl-a $(mg/m^3)$")
-
-        #     norm = LogNorm(vmin=0.01, vmax=20.1)
-        #     pcm = map.pcolormesh(x, y, chla, cmap="jet", norm=norm)
-        #     ax = plt.gca()
-        #     divider = make_axes_locatable(ax)
-        #     cax = divider.append_axes("right", size="5%", pad=0.05)
-        #     cb = plt.colorbar(
-        #         pcm,
-        #         cax=cax,
-        #         label="Chl-a $(mg/m^3)$",
-        #         ticks=[0.01, 0.1, 1, 5, 10, 15, 20],
-        #         format="%.1f",
-        #     )
-
-        #     plt.tight_layout()
-        #     plt.savefig(fname)
-        #     plt.close()
-        #     del map
+        # TODO:FIXME: scatter plot추가

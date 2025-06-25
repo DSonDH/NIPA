@@ -10,7 +10,9 @@ from utils import DotDict
 from copy import deepcopy
 
 
-def get_estimator(cfg: OmegaConf, _model_params: dict = None) -> object:
+def get_estimator(
+    cfg: OmegaConf, _model_params: dict = None, dataset_tr: object = None
+) -> object:
     """
     !!!!! 각 알고리즘의 document를 잘 읽어보고 (특히 class imbalance 부분의 옵션)
     weight 조절하는 argument를 잘 주어야지 예상치 못한 버그를 예방할 수 있음.
@@ -19,6 +21,18 @@ def get_estimator(cfg: OmegaConf, _model_params: dict = None) -> object:
 
     if model_params is None:
         model_params = {}
+
+    # TODO FIXME 데이터에 따라서 동적으로 바뀌는 모델 파라미터는 여기서 정의
+    # input feature 갯수 따라서 달라짐
+    if dataset_tr is not None:
+        model_params["enc_in"] = dataset_tr.df.shape[-1]
+        model_params["dec_in"] = dataset_tr.df.shape[-1]
+        model_params["num_outputs"] = cfg.num_outputs
+
+        model_params["in_shape"] = (
+            cfg.infer_hour_decoded[-1],
+            *dataset_tr.images_full.shape[1:],
+        )
 
     if cfg.model_name == "dnn":
         if cfg.is_regressor:

@@ -1,8 +1,8 @@
-exp_name: MogaNet_debug
+exp_name: MogaNet_chla_newFig
 
 # GPU
 use_gpu: true # use gpu
-gpu_index: 1 # FIXME:
+gpu_index: 4 # FIXME:
 use_multi_gpu: false # use multiple gpus
 # devices: 0 # device ids of multile gpus
 random_seed: 2025
@@ -26,7 +26,7 @@ head_mechanism: once  # [once, chain, iterative]
 each_input_feature: false  # true: target과 동일한 feature만 입력으로 사용
 
 # experiment setting
-infer_features: [chla, pp, ] # TODO:FIXME: chla, pp, do
+infer_features: [chla, ] # TODO:FIXME: chla, pp, do
 for_loop_items: [infer_features, models, infer_hours]
 time_interval: 1D  # FIXME
 experiment_start_date: 2019-01-01 00:00

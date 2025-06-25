@@ -132,11 +132,7 @@ def pipeline_DL_kfoldCV(
         class_weights = dataset_tr.get_class_weight()
 
         # load model
-        hparams["in_shape"] = (
-            cfg.infer_hour_decoded[-1],  # FIXME:TODO: 하드코딩,
-            *dataset_tr.images_full.shape[1:],
-        )  # (T, C, H, W)
-        model = get_estimator(cfg, hparams)
+        model = get_estimator(cfg, hparams, dataset_tr=dataset_tr)
         model = model.cuda()
 
         idx_col_output = dataset_tr.target_idx
@@ -311,6 +307,12 @@ def pipeline_DL_kfoldCV(
         if cfg.save_tr_val_curve:
             draw_tr_val_curve(cfg, record)
 
+        # TODO load best model
+        # best_model, lr2, epoch2 = load_model(
+        #     model,
+        #     "outputs/log_MogaNet_chla/Jeonnam/[1, 3, 5]/chla/MogaNet_rgrs/multirun/2025-06-17/14-04-03/best_model_Jeonnam.pt",
+        # )
+
         # get k fold cv test_score
         print(f"\n--------start evaluation of cv {cv_idx}--------")
         model = best_model  # best모델로 평가해야지, 마지막 모델로 하면 엉터리 결과임 !!
@@ -328,6 +330,15 @@ def pipeline_DL_kfoldCV(
 
         y_te = dataset_te.re_zoom(y_te)
         infer_te = dataset_te.re_zoom(infer_te)
+
+        # # Save output y_te, infer_te, df_test together
+        # output_dict = {
+        #     "y_te": y_te,
+        #     "infer_te": infer_te,
+        #     "df_test": dataset_te.df,
+        #     "indices_te": indices_te,
+        # }
+        # joblib.dump(output_dict, f"{cfg.log_path}/yTe_inferTe_dfTe.pkl")
 
         # TODO target 시기별로 성능 계산하기?
         metrics_test = calculate_metrics_regression(gt=y_te, infer=infer_te, cfg=cfg)
@@ -347,7 +358,11 @@ def pipeline_DL_kfoldCV(
                 {
                     "gt": y_te,
                     "infer": infer_te,
-                    "times": dataset_te.df.index[indices_te],
+                    "times": dataset_te.df.index[
+                        np.array(indices_te) + cfg.seq_len - 1
+                    ],
+                    # dataloader에서 instance 뽑는 indexing 방식에 의해 보정이 필수임
+
                 },
             )
 
@@ -362,7 +377,12 @@ def pipeline_DL_kfoldCV(
     return (
         scores_dict,
         best_model,
-        {"gt": y_te, "infer": infer_te, "times": dataset_te.df.index[indices_te]},
+        {
+            "gt": y_te,
+            "infer": infer_te,
+            "times": dataset_te.df.index[np.array(indices_te) + cfg.seq_len - 1],
+            # dataloader에서 instance 뽑는 indexing 방식에 의해 보정이 필수임
+        },
     )
 
 
