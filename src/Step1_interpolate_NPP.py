@@ -26,7 +26,7 @@ if __name__ == "__main__":
     os.makedirs("./outputs", exist_ok=True)
 
     base_dir = "data/raw/NPP"
-    date_range = pd.date_range(start="20190101", end="20231231")
+    date_range = pd.date_range(start="20190101", end="20231231", freq="D")
     dates_str = date_range.strftime("%Y%m%d").tolist()
     kernel = np.ones((5, 5)) / 25  # 5x5 box filter
     lat_range = (33.8, 34.8)
@@ -53,9 +53,7 @@ if __name__ == "__main__":
             start_time = time.time()
             timestamp = pd.to_datetime(date)
             date_yyyyDoY = f"{timestamp.year}{timestamp.dayofyear:03d}"
-            target_file = (
-                f"{base_dir}/{date[:4]}/vgpm.{date_yyyyDoY}.hdf.gz"
-            )
+            target_file = f"{base_dir}/{date[:4]}/vgpm.{date_yyyyDoY}.hdf.gz"
 
             if not os.path.exists(target_file):
                 print(f"File {target_file} not found. Skipping to the next date.")
@@ -63,6 +61,12 @@ if __name__ == "__main__":
 
             # Crop data before temporal interpolation
             lat_tmp, lon_tmp, data = load_data(target_file)
+            if lat_tmp.ndim == 1 and lon_tmp.ndim == 1:
+                size_lat = lat_tmp.size
+                size_lon = lon_tmp.size
+
+                lat_tmp = np.hstack([lat_tmp.reshape(-1, 1)] * size_lon)
+                lon_tmp = np.vstack([lon_tmp[::-1]] * size_lat)[:, ::-1]
 
             if data is None:
                 print(f"Skipping {date} by no data.")
@@ -81,9 +85,9 @@ if __name__ == "__main__":
                 )
 
                 # TODO 이 숫자는 crop_by_masking_remove_outliers 함수에서 찾아야하는 값임
-                # [(3839, 4169), (3532, 4251)]
-                lat_rough_crop = lat_tmp[3839:4169, 3532:4251]
-                lon_rough_crop = lon_tmp[3839:4169, 3532:4251]
+                [(332, 337), (1834, 1845)]
+                lat_rough_crop = lat_tmp[332:337, 1834:1845]
+                lon_rough_crop = lon_tmp[332:337, 1834:1845]
                 joblib.dump(lat_rough_crop, "./data/NPP_lat_rough_crop.pkl")
                 joblib.dump(lon_rough_crop, "./data/NPP_lon_rough_crop.pkl")
 
@@ -95,7 +99,7 @@ if __name__ == "__main__":
                 print(f"Skipping {date} by {msg}.")
                 continue
 
-            # if date == dates_str[0]:
+            # if date == dates_str[0]:ddd
             #     lat = lat_tmp
             #     lon = lon_tmp
             # else:
@@ -242,10 +246,10 @@ if __name__ == "__main__":
                     NPP_3d_grid[:, idx_lat, idx_lon] = np.nanmean(
                         NPP_roi[:, mask], axis=1
                     )
-                    아래로 해야 엄밀할지도 ... ? (241220)
-                    np.nanmean(
-                        data_3d_Tintp[:, mask_lat, :][:, :, mask_lon], axis=(1, 2)
-                    )
+                    # 아래로 해야 엄밀할지도 ... ? (241220)
+                    # np.nanmean(
+                    #     data_3d_Tintp[:, mask_lat, :][:, :, mask_lon], axis=(1, 2)
+                    # )
 
         # grid가 전체 nan은 아닌지 등등 오류 체크
         assert not np.all(np.isnan(NPP_3d_grid)), "전체 nan으로 채워졌음"
@@ -265,7 +269,9 @@ if __name__ == "__main__":
         title = (
             f'Grided Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
         )
-        fname = f"./outputs/satellite_image_processed/NPP/{date}_chl_TimeItpGridMatch.png"
+        fname = (
+            f"./outputs/satellite_image_processed/NPP/{date}_chl_TimeItpGridMatch.png"
+        )
         draw_img(lat_grid_dup, lon_grid_dup, NPP_3d_grid[idx, :], title, fname)
     # exit()
 

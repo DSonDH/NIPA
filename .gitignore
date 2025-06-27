@@ -21,6 +21,7 @@ data/**/*.dat
 data/**/*.npy
 data/**/*.png
 data/**/*.jpg
+data/**/*.hdf
 data/cctv
 
 figure/**/*.png

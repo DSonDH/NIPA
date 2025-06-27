@@ -38,7 +38,7 @@ if __name__ == "__main__":
     if not os.path.exists("outputs/satellite_image_processed/PAR"):
         os.makedirs("outputs/satellite_image_processed/PAR")
 
-    if not os.path.exists("./data/dict_PAR_merged.pkl"):
+    if 1:  # not os.path.exists("./data/dict_PAR_merged.pkl"):
         # 모든 데이터 매번 읽을수는 없으므로, 읽괄 읽고 ROI선택하고 QC해서 저장해놓기
         dict_step1_merged = {k: None for k in dates_str}
         for date in dates_str:
@@ -178,17 +178,17 @@ if __name__ == "__main__":
         lat_rough = joblib.load("./data/PAR_lat_rough_crop.pkl")
         lon_rough = joblib.load("./data/PAR_lon_rough_crop.pkl")
 
-    # # crop, outlier 제거, 시간보간한 이미지 저장
-    # for idx, date in enumerate(dates_str):
-    #     if os.path.exists(
-    #         f"./outputs/satellite_image_processed/PAR/{date}_PAR_TimeItp.png"
-    #     ):
-    #         continue
-    #     target_date = pd.to_datetime(date)
-    #     title = f'Time-Interpolated PAR for {target_date.strftime("%Y-%m-%d")}'
-    #     fname = f"./outputs/satellite_image_processed/PAR/{date}_PAR_TimeItp.png"
-    #     data = data_3d_Tintp[idx]
-    #     draw_img(lat_rough, lon_rough, data, title, fname)
+    # crop, outlier 제거, 시간보간한 이미지 저장
+    for idx, date in enumerate(dates_str):
+        # if os.path.exists(
+        #     f"./outputs/satellite_image_processed/PAR/{date}_PAR_TimeItp.png"
+        # ):
+        #     continue
+        target_date = pd.to_datetime(date)
+        title = f'Time-Interpolated PAR for {target_date.strftime("%Y-%m-%d")}'
+        fname = f"./outputs/satellite_image_processed/PAR/{date}_PAR_TimeItp.png"
+        data = data_3d_Tintp[idx]
+        draw_img(lat_rough, lon_rough, data, title, fname)
 
     # 클로로필 전용 격자 에 맞추기  =============================================
     assert os.path.exists("./data/chla_grid.npy"), "chla_grided.pkl not found"
@@ -233,22 +233,22 @@ if __name__ == "__main__":
     else:
         data_3d_grid = joblib.load("./data/PAR_grided.pkl")
         lat_mesh, lon_mesh = np.load("./data/chla_grid.npy")
-        
+
     lat_grid = lat_mesh[:, 0]
     lon_grid = lon_mesh[0, :]
 
-    # # after grid matching, draw the image
-    # for idx, date in enumerate(dates_str):
-    #     if os.path.exists(
-    #         f"./outputs/satellite_image_processed/PAR/{date}_PAR_TimeItpGridMatch.png"
-    #     ):
-    #         continue
-    #     target_date = pd.to_datetime(date)
-    #     title = f'Grided PAR for {target_date.strftime("%Y-%m-%d")}'
-    #     fname = (
-    #         f"./outputs/satellite_image_processed/PAR/{date}_PAR_TimeItpGridMatch.png"
-    #     )
-    #     draw_img(lat_grid, lon_grid, data_3d_grid[idx, :], title, fname)
+    # after grid matching, draw the image
+    for idx, date in enumerate(dates_str):
+        # if os.path.exists(
+        #     f"./outputs/satellite_image_processed/PAR/{date}_PAR_TimeItpGridMatch.png"
+        # ):
+        #     continue
+        target_date = pd.to_datetime(date)
+        title = f'Grided PAR for {target_date.strftime("%Y-%m-%d")}'
+        fname = (
+            f"./outputs/satellite_image_processed/PAR/{date}_PAR_TimeItpGridMatch.png"
+        )
+        draw_img(lat_grid, lon_grid, data_3d_grid[idx, :], title, fname)
 
     # 공간 보간 =================================================================
     if not os.path.exists("./data/PAR_interp_finished.pkl"):

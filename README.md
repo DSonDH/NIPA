@@ -40,9 +40,7 @@ pip install -r requirements.txt
   - 
 
 ## TODO:
-  1. chla 학습 상태 확인: GT-infer간 공간적인 RMSE분포 그리는 step3코드 작성
-  2. 실제랑 GT로 기록된거랑 다름… 어디서 잘못된건지 디버깅 해야함
-  3. pp 학습 호환되도록 설정
+  1. pp 학습 호환되도록 설정: NPP전처리 안한거같은데 해야할듯?
 
 
   chla예측에는 NPP포함 안함!
