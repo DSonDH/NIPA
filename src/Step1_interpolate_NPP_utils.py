@@ -78,6 +78,10 @@ def draw_and_save_entire_area(
     meridians = np.arange(-180.0, 180.0, 40)
     m.drawmeridians(meridians, labels=[True, False, False, True], linewidth=0.1)
 
+    if lon.ndim == 2 and lat.ndim == 2:
+        lon = lon[0, :]
+        lat = lat[:, 0]
+
     lons, lats = np.meshgrid(lon, lat)
     x, y = m(lons, lats)
     pcm = m.pcolormesh(x, y, data, vmax=1000, cmap="jet")
@@ -116,6 +120,9 @@ def find_adjacent_dates(file_list, target_date):
 
 def draw_img(lat, lon, NPP, title: str = "", fname: str = "img.png") -> None:
     """png 이미지 저장"""
+    vmin = 0
+    vmax = 3000
+
     plt.ioff()
     plt.figure(figsize=(10, 8))
     plt.title(title)
@@ -143,8 +150,9 @@ def draw_img(lat, lon, NPP, title: str = "", fname: str = "img.png") -> None:
     # pcm = map.pcolormesh(x, y, NPP, cmap="jet", norm=norm)
     # basemap_colorbar(pcm, applyNorm=True, label="NPP $(mgC/m^2/day)$")
 
-    norm = LogNorm(vmin=0.01, vmax=20.1)
-    pcm = map.pcolormesh(x, y, NPP, cmap="jet", norm=norm)
+    # norm = LogNorm(vmin=0.01, vmax=20.1)  # FIXME
+    pcm = map.pcolormesh(x, y, NPP, cmap="jet", vmin=vmin, vmax=vmax)
+
     ax = plt.gca()
     divider = make_axes_locatable(ax)
     cax = divider.append_axes("right", size="5%", pad=0.05)
@@ -152,8 +160,7 @@ def draw_img(lat, lon, NPP, title: str = "", fname: str = "img.png") -> None:
         pcm,
         cax=cax,
         label="NPP $(mgC/m^2/day)$",
-        ticks=[0.01, 0.1, 1, 5, 10, 15, 20],
-        format="%.1f",
+        ticks=np.linspace(vmin, vmax, 6),
     )
 
     plt.tight_layout()
@@ -264,18 +271,18 @@ def crop_by_masking_remove_outliers(
     # remove outliers
     # data_crop_2d[data_crop_2d >= 15] = np.nan  # FIXME
 
-    # IQR 기반 이상치 제거
-    Q1, Q3 = np.nanpercentile(data_crop_2d, [25, 75])
-    IQR = Q3 - Q1
-    l_bound = Q1 - 1.5 * IQR
-    u_bound = Q3 + 1.5 * IQR
-    data_crop_2d[(data_crop_2d < l_bound) | (data_crop_2d > u_bound)] = np.nan
-
     # remove speckle noise
     NPP_no_speckle = speckle_removal(data_crop_2d)
 
+    # IQR 기반 이상치 제거
+    Q1, Q3 = np.nanpercentile(NPP_no_speckle, [25, 75])
+    IQR = Q3 - Q1
+    l_bound = Q1 - 1.5 * IQR
+    u_bound = Q3 + 1.5 * IQR
+    NPP_no_speckle[(NPP_no_speckle < l_bound) | (NPP_no_speckle > u_bound)] = np.nan
+
     # 박스필터
-    data_boxFilterd = generic_filter(NPP_no_speckle, nanmean_filter, size=3)  # FIXME:
+    # data_boxFilterd = generic_filter(NPP_no_speckle, nanmean_filter, size=3)  # FIXME:
 
     # save output of step1
     title = f'NPP for {target_date.strftime("%Y-%m-%d")}'
@@ -283,12 +290,12 @@ def crop_by_masking_remove_outliers(
     draw_img(
         data_lat[cut_range[0][0] : cut_range[0][1], cut_range[1][0] : cut_range[1][1]],
         data_lon[cut_range[0][0] : cut_range[0][1], cut_range[1][0] : cut_range[1][1]],
-        data_boxFilterd,
+        NPP_no_speckle,
         title,
         fname,
     )
 
-    return lat_crop_2d, lon_crop_2d, data_boxFilterd, None
+    return lat_crop_2d, lon_crop_2d, NPP_no_speckle, None
 
 
 def interpolate_space(lat, lon, NPP):

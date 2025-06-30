@@ -26,8 +26,14 @@ if __name__ == "__main__":
     os.makedirs("./outputs", exist_ok=True)
 
     base_dir = "data/raw/NPP"
-    date_range = pd.date_range(start="20190101", end="20231231", freq="D")
+
+    date_range = pd.DatetimeIndex([])
+    for y in range(2019, 2023 + 1):
+        date_range = date_range.union(
+            pd.date_range(start=f"{y}0101", end=f"{y}1231", freq="8D")
+        )
     dates_str = date_range.strftime("%Y%m%d").tolist()
+
     kernel = np.ones((5, 5)) / 25  # 5x5 box filter
     lat_range = (33.8, 34.8)
     lon_range = (125.5, 127.5)
@@ -42,10 +48,10 @@ if __name__ == "__main__":
         # 모든 데이터 매번 읽을수는 없으므로, 읽괄 읽고 ROI선택하고 QC해서 저장해놓기
         dict_NPP_merged = {k: None for k in dates_str}
         for date in dates_str:
-            if os.path.exists(
-                f"./outputs/satellite_image_processed/NPP/{date}_NPP_step1.png"
-            ):
-                continue
+            # if os.path.exists(
+            #     f"./outputs/satellite_image_processed/NPP/{date}_NPP_step1.png"
+            # ):
+            #     continue
 
             print(f"\n\n Processing {date}...")
 
@@ -198,12 +204,14 @@ if __name__ == "__main__":
         lon_rough = joblib.load("./data/NPP_lon_rough_crop.pkl")
 
     # crop, outlier 제거, 시간보간한 이미지 저장
+    print("Drawing images after Time-Interpolation...")
     for idx, date in enumerate(dates_str):
         target_date = pd.to_datetime(date)
         title = f'Time-Interpolated Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
         fname = f"./outputs/satellite_image_processed/NPP/{date}_chl_TimeItp.png"
         data = NPP_3d_Tintp[idx]
         draw_img(lat_rough, lon_rough, data, title, fname)
+    print("Drawing of images after Time-Interpolation finished.")
 
     interval = 0.0025  # FIXME: Define the interval
     lat_grid = np.arange(lat_range[0], lat_range[1] + interval, interval)
@@ -264,6 +272,7 @@ if __name__ == "__main__":
     # after grid matching, draw the image
     lat_grid_dup = np.tile(lat_grid, (NPP_3d_grid.shape[2], 1)).T[::-1, :]
     lon_grid_dup = np.tile(lon_grid, (NPP_3d_grid.shape[1], 1))
+    print("Drawing images after grid matching...")
     for idx, date in enumerate(dates_str):
         target_date = pd.to_datetime(date)
         title = (
@@ -273,6 +282,7 @@ if __name__ == "__main__":
             f"./outputs/satellite_image_processed/NPP/{date}_chl_TimeItpGridMatch.png"
         )
         draw_img(lat_grid_dup, lon_grid_dup, NPP_3d_grid[idx, :], title, fname)
+    print("Drawing of images after grid matching finished.")
     # exit()
 
     # 공간 보간 =================================================================
@@ -315,11 +325,12 @@ if __name__ == "__main__":
         NPP_SpaceIntp_whole = joblib.load("./data/NPP_interp_finished.pkl")
 
     # crop, outlier 제거, 시간보간, 공간보간한 이미지 저장
+    print("Drawing images after Spatio-Interpolation...")
     for idx, date in enumerate(dates_str):
         target_date = pd.to_datetime(date)
         title = f'SpatioTime-Interpolated Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
         fname = f"./outputs/satellite_image_processed/NPP/{date}_chl_SpaceTimeItp.png"
         data = NPP_SpaceIntp_whole[idx]
         draw_img(lat_grid_dup, lon_grid_dup, data, title, fname)
-
+    print("Drawing of images after Spatio-Interpolation finished.")
     print("Processing finished well!")
