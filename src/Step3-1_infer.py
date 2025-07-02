@@ -15,6 +15,7 @@ from utils_train import get_evaluation_results_with_y, load_model
 from model.load_model import get_estimator
 from utils_visualize import (
     draw_sample_images,
+    draw_sample_images_135each,
     draw_sample_RMSE_images,
     draw_sample_scatter_plot,
 )
@@ -49,7 +50,8 @@ if __name__ == "__main__":
     # data_providers = joblib.load(f"{log_path}/data_providers_cv1.h5")
     # dataset_te = data_providers["dataset_te"]
 
-    draw_sample_images(
+
+    draw_sample_images_135each(
         cfg,
         gt_infer_or_None={
             "gt": y_te,
@@ -58,20 +60,30 @@ if __name__ == "__main__":
         },
     )
 
-    draw_sample_RMSE_images(
-        cfg,
-        gt_infer_or_None={
-            "gt": y_te,
-            "infer": infer_te,
-            "times": times,
-        },
-    )
 
-    draw_sample_scatter_plot(
-        cfg,
-        gt_infer_or_None={
-            "gt": y_te,
-            "infer": infer_te,
-            "times": times,
-        },
-    )
+    # draw_sample_images(
+    #     cfg,
+    #     gt_infer_or_None={
+    #         "gt": y_te,
+    #         "infer": infer_te,
+    #         "times": times,
+    #     },
+    # )
+
+    # draw_sample_RMSE_images(
+    #     cfg,
+    #     gt_infer_or_None={
+    #         "gt": y_te,
+    #         "infer": infer_te,
+    #         "times": times,
+    #     },
+    # )
+
+    # draw_sample_scatter_plot(
+    #     cfg,
+    #     gt_infer_or_None={
+    #         "gt": y_te,
+    #         "infer": infer_te,
+    #         "times": times,
+    #     },
+    # )

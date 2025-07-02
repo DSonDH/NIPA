@@ -60,6 +60,105 @@ def draw_tr_val_curve(cfg: OmegaConf, record: dict) -> None:
     plt.close()
 
 
+def draw_sample_images_135each(
+    cfg: OmegaConf, gt_infer_or_None: dict, sampling_rate: int = 10
+) -> None:
+    if gt_infer_or_None is None:
+        print("gt_infer_or_None is None, skipping sample image drawing.")
+        return
+
+    if not os.path.exists(f"./results/{cfg.exp_name}"):
+        os.makedirs(f"./results/{cfg.exp_name}")
+
+    # prepare objects for drawing
+    gt = gt_infer_or_None["gt"]
+    infer = gt_infer_or_None["infer"]
+    times = gt_infer_or_None["times"]
+    assert len(gt) == len(infer), "Ground truth and inference lengths do not match."
+
+    y_org = joblib.load(f"./data/chla_interp_finished.pkl")
+    _indices_org = pd.date_range(
+        start=cfg.experiment_start_date,
+        end=cfg.experiment_end_date,
+        freq=cfg.time_interval,
+        inclusive="left",
+    )
+
+    lat_range = (33.8, 34.8)
+    lon_range = (125.5, 127.5)
+    interval = 0.0025
+    lat_grid = np.arange(lat_range[0], lat_range[1] + interval, interval)
+    lon_grid = np.arange(lon_range[0], lon_range[1] + interval, interval)
+    lat_grid_dup = np.tile(lat_grid, (y_org.shape[2], 1)).T[::-1, :]
+    lon_grid_dup = np.tile(lon_grid, (y_org.shape[1], 1))
+
+    norm = LogNorm(vmin=0.01, vmax=20.0)  # vmin must be >0 for LogNorm
+    parallels = np.arange(33.7, 34.8, 0.3)
+    meridians = np.arange(125.75, 127.65, 0.5)
+    fs = 20  # font size
+
+    # Draw only inference (prediction) maps for D+1, D+3, D+5 separately,
+    # with gt-based masking
+    for i in range(0, gt.shape[0], sampling_rate):
+        time_idx = times[i]
+        time_YMD = time_idx.strftime("%Y-%m-%d")
+
+        for idx_ax, day in enumerate([1, 3, 5]):
+            tmp_infer = infer[i, idx_ax, ...]
+            # tmp_gt = gt[i, idx_ax, ...]
+            indices_org_future = time_idx + pd.Timedelta(day, unit="days")
+            idx_org_tmp = _indices_org.get_loc(indices_org_future)
+            tmp_gt_org = y_org[idx_org_tmp, :, :]
+
+            nan_mask = np.isnan(tmp_gt_org)
+            tmp_infer[nan_mask] = np.nan
+
+            fig = plt.figure(figsize=(10, 10))
+            ax = fig.add_subplot(1, 1, 1)
+            map = Basemap(
+                projection="merc",
+                llcrnrlat=np.nanmin(lat_grid_dup),
+                urcrnrlat=np.nanmax(lat_grid_dup),
+                llcrnrlon=np.nanmin(lon_grid_dup),
+                urcrnrlon=np.nanmax(lon_grid_dup),
+                resolution="h",
+                ax=ax,
+            )
+            x, y = map(lon_grid_dup, lat_grid_dup)
+            img = ax.pcolormesh(
+                x,
+                y,
+                tmp_infer,
+                norm=norm,
+                cmap="jet",
+                shading="auto",
+            )
+            map.drawcoastlines()
+            map.drawcountries()
+            map.fillcontinents(color="lightgray")
+            ax.set_title(f"{time_YMD} Chl-a Prediction D+{day}", fontsize=fs + 2)
+
+            map.drawparallels(
+                parallels, labels=[1, 0, 0, 0], fontsize=fs, linewidth=0.1
+            )
+            map.drawmeridians(
+                meridians, labels=[0, 0, 0, 1], fontsize=fs, linewidth=0.1
+            )
+
+            divider = make_axes_locatable(ax)
+            cax = divider.append_axes("right", size="5%", pad=0.1)
+            cb = fig.colorbar(img, cax=cax)
+            cb.set_ticks([0.01, 0.1, 1, 5, 10, 15, 20])
+            cb.ax.yaxis.set_major_formatter(plt.FormatStrFormatter("%.1f"))
+            cb.ax.tick_params(labelsize=fs - 4)
+            cb.set_label("Chl-a $(mg/m^3)$", fontsize=fs, weight="bold")
+
+            plt.savefig(
+                f"./results/{cfg.exp_name}/{cfg.site}_{time_idx}_inferD{day}.png"
+            )
+            plt.close()
+
+
 def draw_sample_images(
     cfg: OmegaConf, gt_infer_or_None: dict, sampling_rate: int = 10
 ) -> None:

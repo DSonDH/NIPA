@@ -16,12 +16,6 @@ from Step1_interpolate_NPP_utils import (
 from multiprocessing import Pool
 
 
-def process_interpolate_space(args):
-    lat_grid, lon_grid, NPP_3d_grid_sample = args
-    NPP_SpaceIntp = interpolate_space(lat_grid, lon_grid, NPP_3d_grid_sample)
-    return NPP_SpaceIntp
-
-
 if __name__ == "__main__":
     os.makedirs("./outputs", exist_ok=True)
 
@@ -44,7 +38,7 @@ if __name__ == "__main__":
     if not os.path.exists("outputs/satellite_image_processed/NPP"):
         os.makedirs("outputs/satellite_image_processed/NPP")
 
-    if not os.path.exists("./data/dict_NPP_merged.pkl"):
+    if 1:  # FIXME:
         # 모든 데이터 매번 읽을수는 없으므로, 읽괄 읽고 ROI선택하고 QC해서 저장해놓기
         dict_NPP_merged = {k: None for k in dates_str}
         for date in dates_str:
@@ -207,8 +201,8 @@ if __name__ == "__main__":
     print("Drawing images after Time-Interpolation...")
     for idx, date in enumerate(dates_str):
         target_date = pd.to_datetime(date)
-        title = f'Time-Interpolated Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
-        fname = f"./outputs/satellite_image_processed/NPP/{date}_chl_TimeItp.png"
+        title = f'Time-Interpolated NPP for {target_date.strftime("%Y-%m-%d")}'
+        fname = f"./outputs/satellite_image_processed/NPP/{date}_NPP_TimeItp.png"
         data = NPP_3d_Tintp[idx]
         draw_img(lat_rough, lon_rough, data, title, fname)
     print("Drawing of images after Time-Interpolation finished.")
@@ -275,15 +269,13 @@ if __name__ == "__main__":
     print("Drawing images after grid matching...")
     for idx, date in enumerate(dates_str):
         target_date = pd.to_datetime(date)
-        title = (
-            f'Grided Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
-        )
+        title = f'Grided NPP for {target_date.strftime("%Y-%m-%d")}'
         fname = (
-            f"./outputs/satellite_image_processed/NPP/{date}_chl_TimeItpGridMatch.png"
+            f"./outputs/satellite_image_processed/NPP/{date}_NPP_TimeItpGridMatch.png"
         )
         draw_img(lat_grid_dup, lon_grid_dup, NPP_3d_grid[idx, :], title, fname)
     print("Drawing of images after grid matching finished.")
-    # exit()
+    # # exit()
 
     # 공간 보간 =================================================================
     lat_grid_dup = np.tile(lat_grid, (NPP_3d_grid.shape[2], 1)).T[::-1, :]
@@ -298,9 +290,17 @@ if __name__ == "__main__":
         )
         NPP_SpaceIntp_whole.append(NPP_SpaceIntp)
     """
+
+    def process_interpolate_space(args):
+        lat_grid, lon_grid, NPP_3d_grid_sample = args
+        NPP_SpaceIntp = interpolate_space(
+            lat_grid, lon_grid, NPP_3d_grid_sample, local_radius=60  # FIXME:
+        )
+        return NPP_SpaceIntp
+
     if not os.path.exists("./data/NPP_interp_finished.pkl"):
         print("Spacial Interpolation starts !!!")
-        pool = Pool(20)  # 20으로 했을 때 9시간 소요
+        pool = Pool(20)  # FIXME 20으로 했을 때 9시간 소요
 
         results = pool.map(
             process_interpolate_space,
@@ -328,8 +328,8 @@ if __name__ == "__main__":
     print("Drawing images after Spatio-Interpolation...")
     for idx, date in enumerate(dates_str):
         target_date = pd.to_datetime(date)
-        title = f'SpatioTime-Interpolated Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
-        fname = f"./outputs/satellite_image_processed/NPP/{date}_chl_SpaceTimeItp.png"
+        title = f'SpatioTime-Interpolated NPP for {target_date.strftime("%Y-%m-%d")}'
+        fname = f"./outputs/satellite_image_processed/NPP/{date}_NPP_SpaceTimeItp.png"
         data = NPP_SpaceIntp_whole[idx]
         draw_img(lat_grid_dup, lon_grid_dup, data, title, fname)
     print("Drawing of images after Spatio-Interpolation finished.")

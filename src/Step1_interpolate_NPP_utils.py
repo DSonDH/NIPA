@@ -298,12 +298,14 @@ def crop_by_masking_remove_outliers(
     return lat_crop_2d, lon_crop_2d, NPP_no_speckle, None
 
 
-def interpolate_space(lat, lon, NPP):
+def interpolate_space(lat, lon, NPP, local_radius=30, method="linear"):
     """
     Perform spatial interpolation on the given NPP data.
     lat: 1d ndarray (grid에 맞춰진 latitudes)
     lon: 1d ndarray (grid에 맞춰진 longitudes)
     NPP: 2d ndarray (lat x lon)
+    local_radius: int (local interpolation radius in grid points), default is 10
+    method: str (interpolation method, default is 'linear')
     """
     assert lat.ndim == 1, "lat should be 1D array!"
     assert lon.ndim == 1, "lon should be 1D array!"
@@ -316,9 +318,6 @@ def interpolate_space(lat, lon, NPP):
     # interpolated_NPP = griddata(
     #     points=(valid_lat, valid_lon), values=valid_NPP, xi=(lat, lon), method=method
     # )
-
-    local_radius = 10  # FIXME:
-
     lat_grid, lon_grid = np.meshgrid(lat, lon, indexing="ij")
 
     # Perform local interpolation for each NaN point : 약 60초 소요
@@ -343,7 +342,7 @@ def interpolate_space(lat, lon, NPP):
 
             if np.isnan(local_NPP).sum() == local_NPP.size:
                 continue
-
+            # 좀더 우아하게 할려면, 거리에 따른 가중치를 줄 수도 있을듯. 하고싶으면 하시오.
             NPP_new[idx_lat, idx_lon] = np.nanmean(local_NPP)
 
     # 설계노트: 이걸 판단하는거는 torch dataloader에서 해도 늦지 않음.

@@ -38,7 +38,7 @@ if __name__ == "__main__":
     if not os.path.exists("outputs/satellite_image_processed/PAR"):
         os.makedirs("outputs/satellite_image_processed/PAR")
 
-    if 1:  # not os.path.exists("./data/dict_PAR_merged.pkl"):
+    if not os.path.exists("./data/dict_PAR_merged.pkl"):
         # 모든 데이터 매번 읽을수는 없으므로, 읽괄 읽고 ROI선택하고 QC해서 저장해놓기
         dict_step1_merged = {k: None for k in dates_str}
         for date in dates_str:
@@ -255,7 +255,7 @@ if __name__ == "__main__":
         print("Spacial Interpolation starts !!!")
 
         # dates_str = dates_str[:2]  # TODO FIXME debug용
-        pool = Pool(10)  #  FIXME 30 20으로 했을 때 9시간 소요
+        pool = Pool(1)  #  FIXME: 30 20으로 했을 때 9시간 소요
 
         results = pool.map(
             process_interpolate_space,
