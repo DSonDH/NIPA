@@ -7,7 +7,7 @@ import torch
 
 from datetime import datetime
 from omegaconf import OmegaConf
-from utils import DotDict, convert_infer_hourStr
+from utils import DotDict, convert_infer_timeStr
 from utils_train import manage_folders, run_and_save_result
 
 
@@ -62,7 +62,7 @@ else:
 if cfg_base.on_debug:
     cfg_base.n_trials = cfg_base.debug_N_trial
 
-# models -> model, sites -> site, features -> 
+# models -> model, sites -> site, features ->
 var_names = [item[:-1] for item in cfg_base.for_loop_items]
 
 iteration_items = [cfg_base[item] for item in cfg_base.for_loop_items]
@@ -80,12 +80,24 @@ for item in itertools.product(*iteration_items):
     cfg = OmegaConf.merge(cfg_base, cfg_model)
     cfg.infer_feature = i_var.infer_feature
     cfg.model_name = i_var.model
-    cfg.infer_hour = i_var.infer_hour
-    cfg.infer_hour_decoded = convert_infer_hourStr(cfg.infer_hour)
-    cfg.pred_len = len(cfg.infer_hour_decoded)
-    # prediction length != 현재부터 제일 미래까지 길이 
+    cfg.infer_time = i_var.infer_time
+    cfg.infer_time_decoded = convert_infer_timeStr(cfg.infer_time)
+    cfg.pred_len = len(cfg.infer_time_decoded)
+    # prediction length != 현재부터 제일 미래까지 길이
     # ex: 1, 3, 6 예측 pred_len = 3, 최장예측길이 = 6
     cfg.run_mode = run_mode
+
+    # TODO: FIXME: 자동적용되도록 하드코딩
+    if cfg.model_name == "MogaNet":
+        cfg.seq_len = 5  # input sequence length (lagging 포함 24 + 1)
+        cfg.idx_T = [0, 2, 4]
+        cfg.batch_size = 24
+        cfg.options_dataloader_img.resize_len = 256
+    elif cfg.model_name == "PredFormer":
+        cfg.seq_len = 4
+        cfg.idx_T = [0, 1, 2, 3]
+        cfg.batch_size = 6
+        cfg.options_dataloader_img.resize_len = 64
 
     # =================
     for site in cfg.sites:
@@ -102,7 +114,7 @@ for item in itertools.product(*iteration_items):
         cfg.site = site
 
         # log path도 추가로 파고 그 아래에 저장하도록 설계해야함 !!
-        log_prefix = f"./outputs/log_{cfg.exp_name}/{cfg.site}/" + f"{cfg.infer_hour}"
+        log_prefix = f"./outputs/log_{cfg.exp_name}/{cfg.site}/" + f"{cfg.infer_time}"
 
         # 학습의 시간 흐름을 보기 위해서 for loop 안에서 시간 측정 !
         criteria_time = datetime.today()

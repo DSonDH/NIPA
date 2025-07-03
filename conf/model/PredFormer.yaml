@@ -1,0 +1,34 @@
+model_name: PredFormer
+# Triplet-TST for WeatherBench(T2m)
+
+# hyper-parameters for multirun
+tuning_params: {
+  # FIXME:
+  lr: {
+    suggest_float: {low: 0.0001, high: 0.0009}
+    # suggest_float: {low: 0.00001, high: 0.001}
+  },
+}
+
+# hyper-parameters for singlerun
+default_params:
+  lr: 0.0005 # optimizer learning rate
+  # class_weight_regulator: 1.0
+
+fixed_params:
+  class_weight_regulator: 1.0 # class weight regulator
+  patch_size: 4 # patch size 4
+  weight_decay: 0.01 # weight decay 1e-2
+  # optimizer: AdamW # optimizer
+
+  # pre_seq: 12
+  # after_seq: 12
+  dim: 256
+  heads: 8
+  dim_head: 32
+  dropout: 0.1
+  attn_dropout: 0.1
+  drop_path: 0.25
+  scale_dim: 2
+  depth: 1
+  Ndepth: 2

@@ -28,7 +28,12 @@ from utils_metrics import (
     merge_scores_allCV,
     is_improved_score,
 )
-from utils_visualize import draw_tr_val_curve, draw_sample_images
+from utils_visualize import (
+    draw_tr_val_curve,
+    draw_sample_chla_images,
+    draw_sample_NPP_images,
+    draw_sample_DO_images,
+)
 
 
 def pipeline_DL_kfoldCV(
@@ -54,36 +59,56 @@ def pipeline_DL_kfoldCV(
     cfg.class_weight_regulator = hparams["class_weight_regulator"]
 
     # images full 읽어서 tr, val, te set만들때 활용
-    if not os.path.exists(f"./data/{cfg.site}_images_full_256x256.pkl"):
+    img_dim = cfg.options_dataloader_img.resize_len
+    if not os.path.exists(
+        f"./data/{cfg.site}_Target_{cfg.infer_feature}_images_full_{img_dim}x{img_dim}.pkl"
+    ):
         from scipy.ndimage import zoom
 
-        images_full = np.ndarray((len(data_df), len(data_df.columns), 256, 256))
+        images_full = np.ndarray((len(data_df), len(data_df.columns), img_dim, img_dim))
         # Calculate memory usage of images_full in bytes, MB, and GB
 
         for col in data_df.columns:
             data = joblib.load(f"./data/{col}_interp_finished.pkl")
-            # data: (1826, 401, 801) -> resize to (1826, 256, 256) for each time step
+            # data: (1826, 401, 801) -> resize to (1826, img_dim, img_dim) for each time step
 
-            for i in range(data.shape[0]):
-                # zoom factors for (401, 801) -> (256, 256)
-                zoom_factors = (256 / data.shape[1], 256 / data.shape[2])
-                resized = zoom(data[i], zoom_factors, order=1)  # bilinear interpolation
-                images_full[i, data_df.columns.get_loc(col), :, :] = resized
+            if col == "NPP":
+                idx = 0
+                for i in range(len(data_df)):
+                    if not isinstance(data_df.iloc[i]["NPP"], str):
+                        continue
+
+                    zoom_factors = (img_dim / data.shape[1], img_dim / data.shape[2])
+                    resized = zoom(
+                        data[idx], zoom_factors, order=1
+                    )  # bilinear interpolation
+                    images_full[i, data_df.columns.get_loc(col), :, :] = resized
+                    idx += 1
+            else:
+                assert len(data_df) == len(data)
+                for i in range(data.shape[0]):
+                    # zoom factors for (401, 801) -> (img_dim, img_dim)
+                    zoom_factors = (img_dim / data.shape[1], img_dim / data.shape[2])
+                    resized = zoom(
+                        data[i], zoom_factors, order=1
+                    )  # bilinear interpolation
+                    images_full[i, data_df.columns.get_loc(col), :, :] = resized
 
             print(f"Dataset images_full gathering: {col} done!")
             # print(data.shape)  # 1826, 401, 801
             # data 하나당 4.37 GB
-            # 256 x 256으로 줄여서 5개 합치면 메모리에 약 4.37 GB 잡힐거임
-            # 그러면 딥러닝 모델도 로드해서 학습 가능할지도?
+            # img_dim x img_dim으로 줄여서 5개 합치면 메모리에 약 4.37 GB 잡힐거임
+            # 그러면 딥러닝 모델도 로드해서 학습 가능
 
         joblib.dump(
-            images_full, f"./data/{cfg.site}_images_full_256x256.pkl", compress=3
+            images_full,
+            f"./data/{cfg.site}_Target_{cfg.infer_feature}_images_full_{img_dim}x{img_dim}.pkl",
+            compress=3,
         )  # 1.2 GB
     else:
-        print(
-            f"Dataset images_full already exists! Loading from {cfg.site}_images_full_256x256.pkl"
+        images_full = joblib.load(
+            f"./data/{cfg.site}_Target_{cfg.infer_feature}_images_full_{img_dim}x{img_dim}.pkl"
         )
-        images_full = joblib.load(f"./data/{cfg.site}_images_full_256x256.pkl")
         print(f"Dataset images_full loaded! Shape: {images_full.shape}")
 
     """⭐ kfold cv evaluation start"""
@@ -178,7 +203,7 @@ def pipeline_DL_kfoldCV(
                     break
 
                 infer_train = feedforward_one_batch(
-                    model, batch_x, idx_T=[0, 2, 4], idx_C=idx_col_output
+                    model, batch_x, idx_T=cfg.idx_T, idx_C=idx_col_output
                 )
 
                 # training과정에서는 ML과 마찬가지로
@@ -428,7 +453,7 @@ def get_evaluation_results_with_y(
     accessories_concat = {}
     indices_concat = []
 
-    idx_T = [0, 2, 4]
+    idx_T = cfg.idx_T
     idx_C = dataLoader.dataset.target_idx
 
     model.eval()
@@ -547,7 +572,7 @@ def run_and_save_result(
 ) -> None:
     study = optuna.create_study(
         study_name=(
-            f"{cfg.site}_{cfg.infer_hour}_{cfg.infer_feature}_"
+            f"{cfg.site}_{cfg.infer_time}_{cfg.infer_feature}_"
             + f"{cfg.model_name}_{cfg.roc}_{cfg.run_mode}"
         ),
         direction=cfg.direction,
@@ -848,7 +873,12 @@ def main_for_optuna(trial: optuna.trial._trial.Trial, cfg: OmegaConf) -> float:
             )
 
     # visualize some results
-    draw_sample_images(cfg, gt_infer_or_None)
+    if cfg.infer_feature == "chla":
+        draw_sample_chla_images(cfg, gt_infer_or_None)
+    elif cfg.infer_feature == "NPP":
+        draw_sample_NPP_images(cfg, gt_infer_or_None)
+    elif cfg.infer_feature == "DO":
+        draw_sample_DO_images(cfg, gt_infer_or_None)
 
     return scores_dict[cfg.best_criteria]
 
@@ -879,7 +909,7 @@ def calculate_loss(
     if hasattr(cfg, "clsfPretrain_gen_dataloader") and cfg.clsfPretrain_gen_dataloader:
         return loss_fn(infer_train, batch_y.cuda())
 
-    if len(cfg.infer_hour_decoded) > 1:
+    if len(cfg.infer_time_decoded) > 1:
         # if cfg.loss_fn == "mse_custom":
         #     timeIndices_minibatch = dataloader.dataset.time_indices_final[indices]
         #     return loss_fn(infer_train, batch_y, timeIndices_minibatch)

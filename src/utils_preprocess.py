@@ -12,13 +12,7 @@ from typing import List, Union
 from sklearn.model_selection import StratifiedGroupKFold, KFold
 from utils import (
     get_scaler_transformer,
-    is_df_column_sorted_in_timeOrder,
-    get_intersect_df_of_timeIndexSiteBoundary,
     is_equivalent_time_interval,
-    get_multiColName_from_sinlgeCol,
-    get_singleColName_from_multiCol,
-    get_index_of_matching_substring,
-    convert_infer_hourStr,
 )
 from scipy.ndimage import zoom
 
@@ -50,7 +44,23 @@ def get_images(cfg: OmegaConf) -> pd.DataFrame:
             f"{cfg.data_path}/{feature}/**/*_SpaceTimeItp.png", recursive=True
         )
 
-        assert len(images) == len(df_merged), "image count mismatch with df length !"
+        # NPP는 8일 간격이므로 예외
+        if feature == "NPP":
+            assert len(images) == 230, "image count mismatch with df length !"
+
+            images_npp = [np.nan] * len(df_merged)
+            for img_path in images:
+                basename = os.path.basename(img_path)
+                time_str = basename.split("_")[0]
+                time = pd.to_datetime(time_str, format="%Y%m%d")
+                idx = df_merged.index.get_loc(time)
+                images_npp[idx] = img_path
+
+            images = images_npp
+        else:
+            assert len(images) == len(
+                df_merged
+            ), "image count mismatch with df length !"
 
         df_merged[feature] = images
 
@@ -102,6 +112,13 @@ class Dataset_NIPA(Dataset):
         self.images_full = images_full[self.trValTe_idx, ...]
         self.target_idx = self.df.columns.get_loc(self.cfg.infer_feature)
 
+        # !!!!! npp가 섞이면, 8일 간격으로 해야함
+        # 인덱스도 8일 간격으로 연속된게 연속의 기준임.!!!!!
+        if cfg.infer_feature == "NPP":
+            mask_npp = [isinstance(v, str) for v in self.df.NPP.values]
+            self.df = self.df[mask_npp]
+            self.images_full = self.images_full[mask_npp, ...]
+
         # get class weight only from training set
         if self.flag == "train":
             self.class_weight = self.__calc_class_weight(self.df)
@@ -115,6 +132,7 @@ class Dataset_NIPA(Dataset):
                 self.scaler = scaler_from_tr
             else:
                 raise ValueError("scaler_from_tr should be set!")
+
         self.__apply_scaler()
 
         # # TODO image transformer 로직 설정
@@ -145,7 +163,7 @@ class Dataset_NIPA(Dataset):
 
     def __calc_class_weight(self, df: pd.DataFrame):
         """get class weight using ???"""
-        class_weight = 1  # FIXME: write your own code here
+        class_weight = 1  # FIXME write your own code here
         return class_weight
 
     def get_class_weight(self) -> np.ndarray:
@@ -155,11 +173,12 @@ class Dataset_NIPA(Dataset):
         """get scaler using df_train"""
         assert self.flag == "train", "scaler should be set only in train flag!"
 
+        img_dim = self.cfg.options_dataloader_img.resize_len
         if os.path.exists(
-            f"./data/{self.cfg.site}_{self.cfg.scaler_type}Scaler_256x256.pkl"
+            f"./data/{self.cfg.site}_Target_{self.cfg.infer_feature}_{self.cfg.scaler_type}Scaler_{img_dim}x{img_dim}.pkl"
         ):
             scaler = joblib.load(
-                f"./data/{self.cfg.site}_{self.cfg.scaler_type}Scaler_256x256.pkl"
+                f"./data/{self.cfg.site}_Target_{self.cfg.infer_feature}_{self.cfg.scaler_type}Scaler_{img_dim}x{img_dim}.pkl"
             )
             self.scaler = scaler
         else:
@@ -173,7 +192,7 @@ class Dataset_NIPA(Dataset):
 
             joblib.dump(
                 scaler,
-                f"./data/{self.cfg.site}_{self.cfg.scaler_type}Scaler_256x256.pkl",
+                f"./data/{self.cfg.site}_Target_{self.cfg.infer_feature}_{self.cfg.scaler_type}Scaler_{img_dim}x{img_dim}.pkl",
             )
 
             self.scaler = scaler
@@ -201,7 +220,11 @@ class Dataset_NIPA(Dataset):
         # index 뽑힐때 seq_len반영 안되서 뽑히니까 여기서 더하는거 맞음
 
         r_begin = s_end
-        r_end = [r_begin + i for i in self.cfg.infer_hour_decoded]
+        if self.cfg.infer_feature == "NPP":
+            # FIXME 이미 8일 간격으로 되어있으므로, 실제간격이 아니라 index로 찾아야함.
+            r_end = [r_begin + i + 1 for i in range(len(self.cfg.infer_time_decoded))]
+        else:
+            r_end = [r_begin + int(i) for i in self.cfg.infer_time_decoded]
 
         x = self.images_full[s_begin : s_end + 1]
         y = self.images_full[r_end, self.target_idx]
@@ -224,7 +247,7 @@ class Dataset_NIPA(Dataset):
         return (
             len(self.images_full)
             - self.cfg.seq_len
-            - self.cfg.infer_hour_decoded[-1]
+            - int(self.cfg.infer_time_decoded[-1])
             + 1
         )
 
@@ -265,16 +288,34 @@ class Dataset_NIPA(Dataset):
         height = self.cfg.options_dataloader_img.original_height
         zoom_factors = (height / data.shape[2], width / data.shape[3])
 
-        data_reZoomed = np.zeros((data.shape[0], 3, height, width), dtype=np.float32)
+        if self.cfg.infer_feature == "chla":
+            data_reZoomed = np.zeros(
+                (data.shape[0], 3, height, width), dtype=np.float32
+            )
+            for i in range(data.shape[0]):
+                resized_1d = zoom(data[i, 0, ...], zoom_factors, order=1)
+                resized_3d = zoom(data[i, 1, ...], zoom_factors, order=1)
+                resized_5d = zoom(data[i, 2, ...], zoom_factors, order=1)
 
-        for i in range(data.shape[0]):
-            resized_1h = zoom(data[i, 0, ...], zoom_factors, order=1)
-            resized_3h = zoom(data[i, 1, ...], zoom_factors, order=1)
-            resized_5h = zoom(data[i, 2, ...], zoom_factors, order=1)
+                data_reZoomed[i, 0, ...] = resized_1d
+                data_reZoomed[i, 1, ...] = resized_3d
+                data_reZoomed[i, 2, ...] = resized_5d
 
-            data_reZoomed[i, 0, ...] = resized_1h
-            data_reZoomed[i, 1, ...] = resized_3h
-            data_reZoomed[i, 2, ...] = resized_5h
+        elif self.cfg.infer_feature == "NPP":
+            data_reZoomed = np.zeros(
+                (data.shape[0], len(self.cfg.infer_time_decoded), height, width),
+                dtype=np.float32,
+            )
+            for i in range(data.shape[0]):
+                resized_8d = zoom(data[i, 0, ...], zoom_factors, order=1)
+                resized_16d = zoom(data[i, 1, ...], zoom_factors, order=1)
+                resized_24d = zoom(data[i, 2, ...], zoom_factors, order=1)
+                resized_32d = zoom(data[i, 3, ...], zoom_factors, order=1)
+
+                data_reZoomed[i, 0, ...] = resized_8d
+                data_reZoomed[i, 1, ...] = resized_16d
+                data_reZoomed[i, 2, ...] = resized_24d
+                data_reZoomed[i, 3, ...] = resized_32d
 
         return data_reZoomed
 

@@ -142,13 +142,13 @@ def calculate_metrics_regression(
         # N x 1 * 1 X N = N x N 으로 결과 나와버림 !!
     )
     # TODO video prediction에 전용 correlation 계산 코드
-    for i, infer_hour in enumerate(cfg.infer_hour_decoded):
+    for i, infer_time in enumerate(cfg.infer_time_decoded):
         assert gt.ndim == 4 and infer.ndim == 4
 
         gt_tmp = gt[:, i, ...].reshape(gt.shape[0], -1)
         infer_tmp = infer[:, i, ...].reshape(infer.shape[0], -1)
 
-        result_dict[f"corr_{infer_hour}h"] = calculate_correlation(gt_tmp, infer_tmp)
+        result_dict[f"corr_{infer_time}h"] = calculate_correlation(gt_tmp, infer_tmp)
 
     result_dict["r2"] = r2_score(y_true=gt.flatten(), y_pred=infer.flatten())
 
@@ -340,7 +340,7 @@ def record_obs_infer_allCV(
     cv_idx: int,
 ) -> Tuple[pd.DataFrame, list, list]:
     """k-fold cv evaluation cv별 성능 기록 함수. 성능, obs-infer pair 기록
-    debug 정보 station_{infer_hour}H_cv{cv_idx}" 이름 뒤에 기록함
+    debug 정보 station_{infer_time}H_cv{cv_idx}" 이름 뒤에 기록함
     """
     # y_te이 None일때 코딩
     if yTe_or_None is None:

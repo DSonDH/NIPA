@@ -18,6 +18,7 @@ default_params:
   # class_weight_regulator: 1.0
 
 fixed_params:
+  optimizer: Adam # optimizer
   class_weight_regulator: 1.0
   fill_missing_modal:  # it will be changed during runtime
   head_dropout: 0. # head dropout 0.0이 0.05보다 성능좋음

@@ -14,18 +14,20 @@ from omegaconf import DictConfig, OmegaConf
 from utils_train import get_evaluation_results_with_y, load_model
 from model.load_model import get_estimator
 from utils_visualize import (
-    draw_sample_images,
-    draw_sample_images_135each,
-    draw_sample_RMSE_images,
-    draw_sample_scatter_plot,
+    draw_sample_chla_images,
+    draw_sample_chla_images_135each,
+    draw_sample_RMSE_chla_images,
+    draw_sample_scatter_NPP_plot,
 )
 
 
 if __name__ == "__main__":
 
     station = "Jeonnam"
-    exp_name = "MogaNet_chla"
+    exp_name = ""
 
+    1
+    
     if not os.path.exists(f"results/{exp_name}"):
         os.makedirs(f"results/{exp_name}")
 
@@ -51,7 +53,7 @@ if __name__ == "__main__":
     # dataset_te = data_providers["dataset_te"]
 
 
-    draw_sample_images_135each(
+    draw_sample_chla_images_135each(
         cfg,
         gt_infer_or_None={
             "gt": y_te,
@@ -61,29 +63,29 @@ if __name__ == "__main__":
     )
 
 
-    # draw_sample_images(
-    #     cfg,
-    #     gt_infer_or_None={
-    #         "gt": y_te,
-    #         "infer": infer_te,
-    #         "times": times,
-    #     },
-    # )
+    draw_sample_chla_images(
+        cfg,
+        gt_infer_or_None={
+            "gt": y_te,
+            "infer": infer_te,
+            "times": times,
+        },
+    )
 
-    # draw_sample_RMSE_images(
-    #     cfg,
-    #     gt_infer_or_None={
-    #         "gt": y_te,
-    #         "infer": infer_te,
-    #         "times": times,
-    #     },
-    # )
+    draw_sample_RMSE_chla_images(
+        cfg,
+        gt_infer_or_None={
+            "gt": y_te,
+            "infer": infer_te,
+            "times": times,
+        },
+    )
 
-    # draw_sample_scatter_plot(
-    #     cfg,
-    #     gt_infer_or_None={
-    #         "gt": y_te,
-    #         "infer": infer_te,
-    #         "times": times,
-    #     },
-    # )
+    draw_sample_scatter_NPP_plot(
+        cfg,
+        gt_infer_or_None={
+            "gt": y_te,
+            "infer": infer_te,
+            "times": times,
+        },
+    )

@@ -97,15 +97,15 @@ def get_ordinary_time_indices(
     return ordinary
 
 
-def convert_infer_hourStr(items: any) -> List[Union[int, str]]:
-    """convert string to infer_hour (ndarray)
+def convert_infer_timeStr(items: any) -> List[Union[int, str]]:
+    """convert string to infer_time (ndarray)
 
     이미 메인파일에서 for loop으로 아이템 하나씩 끄집어내진 상태라고 가정
         test case 1
-            infer_hour_cfg = ["category(1_2_4_8)", 1, 3, 6, "range(0_24_1)"]
+            infer_time_cfg = ["category(1_2_4_8)", 1, 3, 6, "range(0_24_1)"]
 
         test case 2
-            infer_hour_cfg = ["category(0_1_3_6)", "category(1_3_6)", 1, 3, 6, "range(1_24_1)"]
+            infer_time_cfg = ["category(0_1_3_6)", "category(1_3_6)", 1, 3, 6, "range(1_24_1)"]
 
     여러 시간을 한번에 예측하는 모델이던, 한 시간마다 각각 예측하는 모델이던
     일반화해서 표현할려면 모두 list안에 정보를 담아야 함.
@@ -127,9 +127,9 @@ def convert_infer_hourStr(items: any) -> List[Union[int, str]]:
             to_ = int(values_edit.split("_")[1])
             interval_ = int(values_edit.split("_")[2])
 
-            infer_hours = np.arange(from_, to_ + 1, interval_)
+            infer_times = np.arange(from_, to_ + 1, interval_)
 
-            return [str(item) for item in infer_hours]
+            return [str(item) for item in infer_times]
 
         if "category" in items:
             values_edit = items[9:-1]

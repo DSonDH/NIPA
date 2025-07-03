@@ -5,6 +5,7 @@ from model import (
     multimodal_fusion,
     ImageNetwork_using_torch_vision_backbone,
     MogaNet,
+    PredFormer,
 )
 from utils import DotDict
 from copy import deepcopy
@@ -30,7 +31,7 @@ def get_estimator(
         model_params["num_outputs"] = cfg.num_outputs
 
         model_params["in_shape"] = (
-            cfg.infer_hour_decoded[-1],
+            cfg.infer_time_decoded[-1],
             *dataset_tr.images_full.shape[1:],
         )
 
@@ -85,6 +86,20 @@ def get_estimator(
         model_params.update({"seq_len": cfg.seq_len})
 
         return MogaNet.MogaNet(DotDict(model_params))
+
+    elif cfg.model_name == "PredFormer":
+        assert cfg.is_regressor, "This model is only for regression task!"
+        model_params.update({"pred_len": cfg.pred_len})
+        model_params.update({"seq_len": cfg.seq_len})
+
+        assert (
+            cfg.options_dataloader_img.resize_len % model_params["patch_size"] == 0
+        ), "Image height must be divisible by the patch size."
+        assert (
+            cfg.options_dataloader_img.resize_len % model_params["patch_size"] == 0
+        ), "Image width must be divisible by the patch size."
+
+        return PredFormer.Model(DotDict(model_params))
 
     else:
         assert 0, "Error in model.load_model.py: no such model name !"
