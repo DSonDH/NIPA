@@ -58,8 +58,8 @@ def draw_and_save_entire_area(
     figure_save_dir: str = "./figure",
     img_name: str = "img.png",
 ):
-    if os.path.exists(f"{figure_save_dir}/NPP/{img_name}"):
-        return
+    # if os.path.exists(f"{figure_save_dir}/NPP/{img_name}"):
+    #     return
 
     plt.figure(figsize=(20, 15))
     title = f"MODIS Standard VGPM NPP ({date})"
@@ -208,6 +208,10 @@ def crop_by_masking_remove_outliers(
     그냥 단순 x, y 인덱스로 자르는게 아님.
     왜나하면 위도(lon)의 같은 행에서도 값이 달라지고
     같은 경도(lat)의 같은 열에서도 값이 조금씩 달라지므로.
+
+    data: 2D ndarray (NPP concentrations), 1080 x 2160
+    data_lat: 2D ndarray (latitudes), 1080 x 2160
+    data_lon: 2D ndarray (longitudes), 1080 x 2160
     """
     assert (
         data_lat.ndim == data_lon.ndim

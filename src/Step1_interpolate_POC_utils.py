@@ -46,8 +46,8 @@ def draw_and_save_entire_area(
     figure_save_dir: str = "./figure",
     img_name: str = "img.png",
 ):
-    if os.path.exists(f"{figure_save_dir}/POC/{img_name}"):
-        return
+    # if os.path.exists(f"{figure_save_dir}/POC/{img_name}"):
+    #     return
 
     plt.figure(figsize=(20, 15))
     plt.title(f"POC ({date})")

@@ -46,8 +46,8 @@ def draw_and_save_entire_area(
     figure_save_dir: str = "./figure",
     img_name: str = "img.png",
 ):
-    if os.path.exists(f"{figure_save_dir}/KD490/{img_name}"):
-        return
+    # if os.path.exists(f"{figure_save_dir}/KD490/{img_name}"):
+    #     return
 
     plt.figure(figsize=(20, 15))
     plt.title(f"GOCI KD490 ({date})")
@@ -244,7 +244,7 @@ def crop_by_masking_remove_outliers(
     fname = f"./outputs/satellite_image_processed/KD490/{date}_KD490_original.png"
     if not os.path.exists("./outputs/satellite_image_processed/KD490"):
         os.makedirs("./outputs/satellite_image_processed/KD490")
-        
+
     draw_img(
         data_lat[cut_range[0][0] : cut_range[0][1]],
         data_lon[cut_range[1][0] : cut_range[1][1]],
@@ -307,7 +307,7 @@ def interpolate_space(lat, lon, data):
 
     # Perform local interpolation for each NaN point : 약 60초 소요
     data_new = data.copy()
-    
+
     target_indices = np.argwhere(~np.isnan(data))
     for idx_lat, idx_lon in target_indices:
 

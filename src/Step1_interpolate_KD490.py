@@ -43,10 +43,10 @@ if __name__ == "__main__":
         # 모든 데이터 매번 읽을수는 없으므로, 읽괄 읽고 ROI선택하고 QC해서 저장해놓기
         dict_KD490_merged = {k: None for k in dates_str}
         for date in dates_str:
-            if os.path.exists(
-                f"./outputs/satellite_image_processed/KD490/{date}_KD490_step1.png"
-            ):
-                continue
+            # if os.path.exists(
+            #     f"./outputs/satellite_image_processed/KD490/{date}_KD490_step1.png"
+            # ):
+            #     continue
 
             print(f"\n\n Processing {date}...")
 
@@ -180,13 +180,13 @@ if __name__ == "__main__":
         lat_rough = joblib.load("./data/KD490_lat_rough_crop.pkl")
         lon_rough = joblib.load("./data/KD490_lon_rough_crop.pkl")
 
-    # # crop, outlier 제거, 시간보간한 이미지 저장
-    # for idx, date in enumerate(dates_str):
-    #     target_date = pd.to_datetime(date)
-    #     title = f'Time-Interpolated KD490 for {target_date.strftime("%Y-%m-%d")}'
-    #     fname = f"./outputs/satellite_image_processed/KD490/{date}_KD490_TimeItp.png"
-    #     kd490 = data_3d_Tintp[idx]
-    #     draw_img(lat_rough, lon_rough, kd490, title, fname)
+    # crop, outlier 제거, 시간보간한 이미지 저장
+    for idx, date in enumerate(dates_str):
+        target_date = pd.to_datetime(date)
+        title = f'Time-Interpolated KD490 for {target_date.strftime("%Y-%m-%d")}'
+        fname = f"./outputs/satellite_image_processed/KD490/{date}_KD490_TimeItp.png"
+        kd490 = data_3d_Tintp[idx]
+        draw_img(lat_rough, lon_rough, kd490, title, fname)
 
     # 클로로필 전용 격자 에 맞추기  =============================================
     assert os.path.exists("./data/chla_grid.npy"), "chla_grided.pkl not found"
@@ -235,16 +235,16 @@ if __name__ == "__main__":
     lat_grid = lat_mesh[:, 0]
     lon_grid = lon_mesh[0, :]
 
-    # # after grid matching, draw the image
-    # for idx, date in enumerate(dates_str):
-    #     # if os.path.exists(
-    #     #     f"./outputs/satellite_image_processed/KD490/{date}_KD490_TimeItpGridMatch.png"
-    #     # ):
-    #     #     continue
-    #     target_date = pd.to_datetime(date)
-    #     title = f'Grided KD490 for {target_date.strftime("%Y-%m-%d")}'
-    #     fname = f"./outputs/satellite_image_processed/KD490/{date}_KD490_TimeItpGridMatch.png"
-    #     draw_img(lat_grid, lon_grid, data_3d_grid[idx, ...], title, fname)
+    # after grid matching, draw the image
+    for idx, date in enumerate(dates_str):
+        # if os.path.exists(
+        #     f"./outputs/satellite_image_processed/KD490/{date}_KD490_TimeItpGridMatch.png"
+        # ):
+        #     continue
+        target_date = pd.to_datetime(date)
+        title = f'Grided KD490 for {target_date.strftime("%Y-%m-%d")}'
+        fname = f"./outputs/satellite_image_processed/KD490/{date}_KD490_TimeItpGridMatch.png"
+        draw_img(lat_grid, lon_grid, data_3d_grid[idx, ...], title, fname)
 
     # 공간 보간 =================================================================
     if not os.path.exists("./data/KD490_interp_finished.pkl"):

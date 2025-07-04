@@ -38,7 +38,7 @@ if __name__ == "__main__":
     if not os.path.exists("outputs/satellite_image_processed/NPP"):
         os.makedirs("outputs/satellite_image_processed/NPP")
 
-    if 1:  # FIXME:
+    if not os.path.exists("./data/dict_NPP_merged.pkl"):
         # 모든 데이터 매번 읽을수는 없으므로, 읽괄 읽고 ROI선택하고 QC해서 저장해놓기
         dict_NPP_merged = {k: None for k in dates_str}
         for date in dates_str:
@@ -144,21 +144,6 @@ if __name__ == "__main__":
         print(
             f"% of existing values before Time-Intp.: {100 * num_nonan_bf / df.size :.2f}%"
         )
-
-        # df_NPP = pd.DataFrame(
-        #     {
-        #         "A": [1, np.nan, np.nan, np.nan, 4, np.nan],
-        #         "B": [5, np.nan, np.nan, np.nan, np.nan, 8],
-        #         "C": [9, 10, 11, 12, np.nan, np.nan],
-        #     }
-        # )
-        # df_NPP.interpolate(
-        #     method="linear",
-        #     limit=1,
-        #     limit_direction="both",
-        #     limit_area="inside",
-        #     inplace=True,
-        # )
 
         # interpolation 전에 nan 정보 미리 추출
         isNan = df.isna()
@@ -333,4 +318,5 @@ if __name__ == "__main__":
         data = NPP_SpaceIntp_whole[idx]
         draw_img(lat_grid_dup, lon_grid_dup, data, title, fname)
     print("Drawing of images after Spatio-Interpolation finished.")
+
     print("Processing finished well!")

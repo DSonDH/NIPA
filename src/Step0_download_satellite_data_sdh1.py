@@ -1,18 +1,17 @@
 import os
-import requests
 import pandas as pd
-from datetime import datetime
 
 sensor = "MODIS"  # VIIRS,MODIS
-prod = "par"  # par, Kd_490, poc
+prod = "PAR"  # par, KD490, poc
 
 start_dt = "20190101"
 end_dt = "20231231"
 
 user = "gmlwns131"
+
 password = "UST21@heejun@"
 
-prod_dict = {"Kd_490": "KD", "par": "PAR", "poc": "POC"}
+prod_dict = {"KD490": "KD", "PAR": "PAR", "POC": "POC"}
 
 dt_list = pd.date_range(start_dt, end_dt, freq="1d")
 

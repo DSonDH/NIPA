@@ -42,10 +42,10 @@ if __name__ == "__main__":
         # 모든 데이터 매번 읽을수는 없으므로, 읽괄 읽고 ROI선택하고 QC해서 저장해놓기
         dict_chla_merged = {k: None for k in dates_str}
         for date in dates_str:
-            if os.path.exists(
-                f"./outputs/satellite_image_processed/chla/{date}_chla_step1.png"
-            ):
-                continue
+            # if os.path.exists(
+            #     f"./outputs/satellite_image_processed/chla/{date}_chla_step1.png"
+            # ):
+            #     continue
 
             print(f"\n\n Processing {date}...")
 
@@ -203,115 +203,115 @@ if __name__ == "__main__":
     lat_grid = np.arange(lat_range[0], lat_range[1] + interval, interval)
     lon_grid = np.arange(lon_range[0], lon_range[1] + interval, interval)
 
-    # # 클로로필 전용 격자 생성  ==================================================
-    # if not os.path.exists("./data/chla_grided.pkl"):
-    #     print("Grid matching starts !!!")
-    #     # Create a grid spanning the lat_range and lon_range with the same interval
-    #     lat_mesh, lon_mesh = np.meshgrid(lat_grid, lon_grid)
-    #     lat_mesh = lat_mesh.T[::-1, :]
-    #     lon_mesh = lon_mesh.T
-    #     np.save("./data/chla_grid.npy", (lat_mesh, lon_mesh))
+    # 클로로필 전용 격자 생성  ==================================================
+    if not os.path.exists("./data/chla_grided.pkl"):
+        print("Grid matching starts !!!")
+        # Create a grid spanning the lat_range and lon_range with the same interval
+        lat_mesh, lon_mesh = np.meshgrid(lat_grid, lon_grid)
+        lat_mesh = lat_mesh.T[::-1, :]
+        lon_mesh = lon_mesh.T
+        np.save("./data/chla_grid.npy", (lat_mesh, lon_mesh))
 
-    #     valid_mask = ~np.isnan(lat_rough) & ~np.isnan(lon_rough)
-    #     lat_roi = lat_rough[valid_mask]
-    #     lon_roi = lon_rough[valid_mask]
-    #     chla_roi = chla_3d_Tintp[:, valid_mask]
+        valid_mask = ~np.isnan(lat_rough) & ~np.isnan(lon_rough)
+        lat_roi = lat_rough[valid_mask]
+        lon_roi = lon_rough[valid_mask]
+        chla_roi = chla_3d_Tintp[:, valid_mask]
 
-    #     # allocate to the nearest grid
-    #     lat_alloc_idx = np.argmin(
-    #         np.abs(lat_roi.reshape(-1, 1) - lat_mesh[:, 0]), axis=1
-    #     )
-    #     lon_alloc_idx = np.argmin(
-    #         np.abs(lon_roi.reshape(-1, 1) - lon_mesh[0, :]), axis=1
-    #     )
+        # allocate to the nearest grid
+        lat_alloc_idx = np.argmin(
+            np.abs(lat_roi.reshape(-1, 1) - lat_mesh[:, 0]), axis=1
+        )
+        lon_alloc_idx = np.argmin(
+            np.abs(lon_roi.reshape(-1, 1) - lon_mesh[0, :]), axis=1
+        )
 
-    #     # if multiple points are allocated to the same grid, take the average
-    #     chla_3d_grid = np.full(
-    #         (len(dates_str), lat_mesh.shape[0], lon_mesh.shape[1]), np.nan
-    #     )
-    #     for idx_lat in range(lat_mesh.shape[0]):
-    #         for idx_lon in range(lon_mesh.shape[1]):
+        # if multiple points are allocated to the same grid, take the average
+        chla_3d_grid = np.full(
+            (len(dates_str), lat_mesh.shape[0], lon_mesh.shape[1]), np.nan
+        )
+        for idx_lat in range(lat_mesh.shape[0]):
+            for idx_lon in range(lon_mesh.shape[1]):
 
-    #             mask = (lat_alloc_idx == idx_lat) & (lon_alloc_idx == idx_lon)
-    #             num_selected = mask.sum()
+                mask = (lat_alloc_idx == idx_lat) & (lon_alloc_idx == idx_lon)
+                num_selected = mask.sum()
 
-    #             if num_selected > 0:  # 자료가 하나라도 있으면 기록
-    #                 # RuntimeWarning: Mean of empty slice 뜨지만 nanmean이 꼭 필요함
-    #                 chla_3d_grid[:, idx_lat, idx_lon] = np.nanmean(
-    #                     chla_roi[:, mask], axis=1
-    #                 )
+                if num_selected > 0:  # 자료가 하나라도 있으면 기록
+                    # RuntimeWarning: Mean of empty slice 뜨지만 nanmean이 꼭 필요함
+                    chla_3d_grid[:, idx_lat, idx_lon] = np.nanmean(
+                        chla_roi[:, mask], axis=1
+                    )
                     # 아래로 해야 엄밀할지도 ... ? (241220)
-                    # np.nanmean(
-                    #     data_3d_Tintp[:, mask_lat, :][:, :, mask_lon], axis=(1, 2)
-                    # )
+                    np.nanmean(chla_3d_Tintp[:, mask, :][:, :, mask], axis=(1, 2))
 
-    #     # grid가 전체 nan은 아닌지 등등 오류 체크
-    #     assert not np.all(np.isnan(chla_3d_grid)), "전체 nan으로 채워졌음"
+        # grid가 전체 nan은 아닌지 등등 오류 체크
+        assert not np.all(np.isnan(chla_3d_grid)), "전체 nan으로 채워졌음"
 
-    #     print(np.isnan(chla_3d_grid).sum() / chla_3d_grid.size * 100)
-    #     print(np.isnan(chla_3d_Tintp).sum() / chla_3d_Tintp.size * 100)
+        print(np.isnan(chla_3d_grid).sum() / chla_3d_grid.size * 100)
+        print(np.isnan(chla_3d_Tintp).sum() / chla_3d_Tintp.size * 100)
 
-    #     joblib.dump(chla_3d_grid, "./data/chla_grided.pkl")
-    # else:
-    #     chla_3d_grid = joblib.load("./data/chla_grided.pkl")
+        joblib.dump(chla_3d_grid, "./data/chla_grided.pkl")
+    else:
+        chla_3d_grid = joblib.load("./data/chla_grided.pkl")
 
-    # # after grid matching, draw the image
-    # lat_grid_dup = np.tile(lat_grid, (chla_3d_grid.shape[2], 1)).T[::-1, :]
-    # lon_grid_dup = np.tile(lon_grid, (chla_3d_grid.shape[1], 1))
-    # for idx, date in enumerate(dates_str):
-    #     target_date = pd.to_datetime(date)
-    #     title = (
-    #         f'Grided Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
-    #     )
-    #     fname = f"./outputs/satellite_image_processed/chla/{date}_chl_TimeItpGridMatch.png"
-    #     draw_img(lat_grid_dup, lon_grid_dup, chla_3d_grid[idx, :], title, fname)
-    # # exit()
+    # after grid matching, draw the image
+    lat_grid_dup = np.tile(lat_grid, (chla_3d_grid.shape[2], 1)).T[::-1, :]
+    lon_grid_dup = np.tile(lon_grid, (chla_3d_grid.shape[1], 1))
+    for idx, date in enumerate(dates_str):
+        target_date = pd.to_datetime(date)
+        title = (
+            f'Grided Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
+        )
+        fname = (
+            f"./outputs/satellite_image_processed/chla/{date}_chl_TimeItpGridMatch.png"
+        )
+        draw_img(lat_grid_dup, lon_grid_dup, chla_3d_grid[idx, :], title, fname)
+    exit()
 
-    # # 공간 보간 =================================================================
-    # lat_grid_dup = np.tile(lat_grid, (chla_3d_grid.shape[2], 1)).T[::-1, :]
-    # lon_grid_dup = np.tile(lon_grid, (chla_3d_grid.shape[1], 1))
+    # 공간 보간 =================================================================
+    lat_grid_dup = np.tile(lat_grid, (chla_3d_grid.shape[2], 1)).T[::-1, :]
+    lon_grid_dup = np.tile(lon_grid, (chla_3d_grid.shape[1], 1))
 
-    # """ old code
-    # chla_SpaceIntp_whole = []
-    # for idx, date in enumerate(dates_str):
-    #     target_date = pd.to_datetime(date)
-    #     chla_SpaceIntp = interpolate_space(
-    #         lat_grid, lon_grid, chla_3d_grid[idx]
-    #     )
-    #     chla_SpaceIntp_whole.append(chla_SpaceIntp)
-    # """
-    # if not os.path.exists("./data/chla_interp_finished.pkl"):
-    #     print("Spacial Interpolation starts !!!")
-    #     pool = Pool(20)  # 20으로 했을 때 9시간 소요
+    """ old code
+    chla_SpaceIntp_whole = []
+    for idx, date in enumerate(dates_str):
+        target_date = pd.to_datetime(date)
+        chla_SpaceIntp = interpolate_space(
+            lat_grid, lon_grid, chla_3d_grid[idx]
+        )
+        chla_SpaceIntp_whole.append(chla_SpaceIntp)
+    """
+    if not os.path.exists("./data/chla_interp_finished.pkl"):
+        print("Spacial Interpolation starts !!!")
+        pool = Pool(20)  # 20으로 했을 때 9시간 소요
 
-    #     results = pool.map(
-    #         process_interpolate_space,
-    #         [(lat_grid, lon_grid, chla_3d_grid[idx]) for idx in range(len(dates_str))],
-    #     )
+        results = pool.map(
+            process_interpolate_space,
+            [(lat_grid, lon_grid, chla_3d_grid[idx]) for idx in range(len(dates_str))],
+        )
 
-    #     chla_SpaceIntp_whole = np.array([result for result in results])
+        chla_SpaceIntp_whole = np.array([result for result in results])
 
-    #     # # 육지 부분 nan 마스킹  TODO: 이건 dataloader에서 처리하는게 좋을듯
-    #     # for i in range(len(dates_str)):
-    #     #     chla_SpaceIntp = maskoceans(
-    #     #         lon_grid_dup, lat_grid_dup, chla_SpaceIntp_whole[i, ...], inlands=True
-    #     #     ).data
+        # # 육지 부분 nan 마스킹  TODO: 이건 dataloader에서 처리하는게 좋을듯
+        # for i in range(len(dates_str)):
+        #     chla_SpaceIntp = maskoceans(
+        #         lon_grid_dup, lat_grid_dup, chla_SpaceIntp_whole[i, ...], inlands=True
+        #     ).data
 
-    #     # save outputs
-    #     joblib.dump(chla_SpaceIntp_whole, f"./data/chla_interp_finished.pkl")
+        # save outputs
+        joblib.dump(chla_SpaceIntp_whole, f"./data/chla_interp_finished.pkl")
 
-    #     # save_crop_data_to_netcdf(
-    #     #     target_file, output_fname, lat_grid_dup, lon_grid_dup, chla_SpaceIntp
-    #     # )
-    # else:
-    #     chla_SpaceIntp_whole = joblib.load("./data/chla_interp_finished.pkl")
+        # save_crop_data_to_netcdf(
+        #     target_file, output_fname, lat_grid_dup, lon_grid_dup, chla_SpaceIntp
+        # )
+    else:
+        chla_SpaceIntp_whole = joblib.load("./data/chla_interp_finished.pkl")
 
-    # # crop, outlier 제거, 시간보간, 공간보간한 이미지 저장
-    # for idx, date in enumerate(dates_str):
-    #     target_date = pd.to_datetime(date)
-    #     title = f'SpatioTime-Interpolated Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
-    #     fname = f"./outputs/satellite_image_processed/chla/{date}_chl_SpaceTimeItp.png"
-    #     data = chla_SpaceIntp_whole[idx]
-    #     draw_img(lat_grid_dup, lon_grid_dup, data, title, fname)
+    # crop, outlier 제거, 시간보간, 공간보간한 이미지 저장
+    for idx, date in enumerate(dates_str):
+        target_date = pd.to_datetime(date)
+        title = f'SpatioTime-Interpolated Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
+        fname = f"./outputs/satellite_image_processed/chla/{date}_chl_SpaceTimeItp.png"
+        data = chla_SpaceIntp_whole[idx]
+        draw_img(lat_grid_dup, lon_grid_dup, data, title, fname)
 
-    # print("Processing finished well!")
+    print("Processing finished well!")
