@@ -1,0 +1,23 @@
+--2025-07-04 17:05:05--  https://oceandata.sci.gsfc.nasa.gov/getfile/AQUA_MODIS.20211122.L3m.DAY.PAR.PAR.4km.nc
+Resolving oceandata.sci.gsfc.nasa.gov (oceandata.sci.gsfc.nasa.gov)... 169.154.128.84, 2001:4d0:2418:128::84
+Connecting to oceandata.sci.gsfc.nasa.gov (oceandata.sci.gsfc.nasa.gov)|169.154.128.84|:443... connected.
+HTTP request sent, awaiting response... 302 FOUND
+Location: https://oceandata.sci.gsfc.nasa.gov/getfile/urs/?next=http%3A%2F%2Flocalhost%3A5007%2Fgetfile%2FAQUA_MODIS.20211122.L3m.DAY.PAR.PAR.4km.nc [following]
+--2025-07-04 17:05:06--  https://oceandata.sci.gsfc.nasa.gov/getfile/urs/?next=http%3A%2F%2Flocalhost%3A5007%2Fgetfile%2FAQUA_MODIS.20211122.L3m.DAY.PAR.PAR.4km.nc
+Reusing existing connection to oceandata.sci.gsfc.nasa.gov:443.
+HTTP request sent, awaiting response... 302 FOUND
+Location: https://urs.earthdata.nasa.gov//oauth/authorize?client_id=pDPu0awH156XLrK6VV0Y0w&response_type=code&redirect_uri=https://oceandata.sci.gsfc.nasa.gov/getfile/urs/ [following]
+--2025-07-04 17:05:06--  https://urs.earthdata.nasa.gov//oauth/authorize?client_id=pDPu0awH156XLrK6VV0Y0w&response_type=code&redirect_uri=https://oceandata.sci.gsfc.nasa.gov/getfile/urs/
+Resolving urs.earthdata.nasa.gov (urs.earthdata.nasa.gov)... 198.118.243.33, 2001:4d0:241a:4081::89
+Connecting to urs.earthdata.nasa.gov (urs.earthdata.nasa.gov)|198.118.243.33|:443... connected.
+HTTP request sent, awaiting response... 302 Found
+Location: https://oceandata.sci.gsfc.nasa.gov/getfile/urs/?code=rzB8v2gIorchnpHaGGl0x61t-aRjmS45hc1ylLH4d6cdOevcgHiOg4JLDC2XuW_vNKsuIx3tHevwsNfaAz6Cjw0aYW_y7ZsVmcc [following]
+--2025-07-04 17:05:07--  https://oceandata.sci.gsfc.nasa.gov/getfile/urs/?code=rzB8v2gIorchnpHaGGl0x61t-aRjmS45hc1ylLH4d6cdOevcgHiOg4JLDC2XuW_vNKsuIx3tHevwsNfaAz6Cjw0aYW_y7ZsVmcc
+Connecting to oceandata.sci.gsfc.nasa.gov (oceandata.sci.gsfc.nasa.gov)|169.154.128.84|:443... connected.
+HTTP request sent, awaiting response... 302 FOUND
+Location: https://oceandata.sci.gsfc.nasa.gov/getfile/AQUA_MODIS.20211122.L3m.DAY.PAR.PAR.4km.nc [following]
+--2025-07-04 17:05:08--  https://oceandata.sci.gsfc.nasa.gov/getfile/AQUA_MODIS.20211122.L3m.DAY.PAR.PAR.4km.nc
+Reusing existing connection to oceandata.sci.gsfc.nasa.gov:443.
+HTTP request sent, awaiting response... 404 Not Found
+2025-07-04 17:05:08 ERROR 404: Not Found.
+

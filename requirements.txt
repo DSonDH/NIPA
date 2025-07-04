@@ -1,4 +1,4 @@
-basemap==1.4.1
+AQUA_MODIS.20190101.L3m.DAY.PAR.PAR.4kmbasemap==1.4.1
 basemap-data-hires==1.3.2
 h5py==3.11.0
 joblib==1.4.2
