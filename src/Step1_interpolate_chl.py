@@ -191,13 +191,13 @@ if __name__ == "__main__":
         lat_rough = joblib.load("./data/chla_lat_rough_crop.pkl")
         lon_rough = joblib.load("./data/chla_lon_rough_crop.pkl")
 
-    # crop, outlier 제거, 시간보간한 이미지 저장
-    for idx, date in enumerate(dates_str):
-        target_date = pd.to_datetime(date)
-        title = f'Time-Interpolated Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
-        fname = f"./outputs/satellite_image_processed/chla/{date}_chl_TimeItp.png"
-        data = chla_3d_Tintp[idx]
-        draw_img(lat_rough, lon_rough, data, title, fname)
+    # # crop, outlier 제거, 시간보간한 이미지 저장
+    # for idx, date in enumerate(dates_str):
+    #     target_date = pd.to_datetime(date)
+    #     title = f'Time-Interpolated Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
+    #     fname = f"./outputs/satellite_image_processed/chla/{date}_chl_TimeItp.png"
+    #     data = chla_3d_Tintp[idx]
+    #     draw_img(lat_rough, lon_rough, data, title, fname)
 
     interval = 0.0025  # FIXME: Define the interval
     lat_grid = np.arange(lat_range[0], lat_range[1] + interval, interval)
@@ -241,7 +241,7 @@ if __name__ == "__main__":
                         chla_roi[:, mask], axis=1
                     )
                     # 아래로 해야 엄밀할지도 ... ? (241220)
-                    np.nanmean(chla_3d_Tintp[:, mask, :][:, :, mask], axis=(1, 2))
+                    # np.nanmean(chla_3d_Tintp[:, mask, :][:, :, mask], axis=(1, 2))
 
         # grid가 전체 nan은 아닌지 등등 오류 체크
         assert not np.all(np.isnan(chla_3d_grid)), "전체 nan으로 채워졌음"

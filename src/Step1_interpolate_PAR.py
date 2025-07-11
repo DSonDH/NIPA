@@ -53,7 +53,7 @@ if __name__ == "__main__":
             start_time = time.time()
             target_file = (
                 # f"{base_dir}/{date[:4]}/AQUA_MODIS.{date}.L3m.DAY.KD.Kd_490.4km.nc"
-                f"{base_dir}/{date[:4]}/AQUA_MODIS.{date}.L3m.DAY.PAR.PAR.4km.nc"
+                f"{base_dir}/{date[:4]}/AQUA_MODIS.{date}.L3m.DAY.PAR.par.4km.nc"
                 # f"{base_dir}/{date[:4]}/AQUA_MODIS.{date}.L3m.DAY.POC.poc.4km.nc"
                 # f"{base_dir}/{date[:4]}/{date}090000-JPL-L4_GHRSST-SSTfnd-MUR-GLOB-v02.0-fv04.1.nc"
             )
