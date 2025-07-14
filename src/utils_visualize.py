@@ -956,7 +956,7 @@ def draw_sample_NPP_images(
 
             # TODO FIXME 실제 8일 간격이 아닐 수 있으므로 직접 찾기
             # org는 8일 간격임. (예측시간이 내년으로 넘어가면 깨짐!!!)
-            print(time_idx, _indices_org[indices_org_now + idx_ax + 1])
+            # print(time_idx, _indices_org[indices_org_now + idx_ax + 1])
             tmp_gt_org = y_org[indices_org_now + idx_ax + 1, :, :]
             day = (_indices_org[indices_org_now + idx_ax + 1] - time_idx).days
 

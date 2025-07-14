@@ -256,16 +256,15 @@ if __name__ == "__main__":
     # after grid matching, draw the image
     lat_grid_dup = np.tile(lat_grid, (chla_3d_grid.shape[2], 1)).T[::-1, :]
     lon_grid_dup = np.tile(lon_grid, (chla_3d_grid.shape[1], 1))
-    for idx, date in enumerate(dates_str):
-        target_date = pd.to_datetime(date)
-        title = (
-            f'Grided Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
-        )
-        fname = (
-            f"./outputs/satellite_image_processed/chla/{date}_chl_TimeItpGridMatch.png"
-        )
-        draw_img(lat_grid_dup, lon_grid_dup, chla_3d_grid[idx, :], title, fname)
-    exit()
+    # for idx, date in enumerate(dates_str):
+    #     target_date = pd.to_datetime(date)
+    #     title = (
+    #         f'Grided Chlorophyll-a Concentration for {target_date.strftime("%Y-%m-%d")}'
+    #     )
+    #     fname = (
+    #         f"./outputs/satellite_image_processed/chla/{date}_chl_TimeItpGridMatch.png"
+    #     )
+    #     draw_img(lat_grid_dup, lon_grid_dup, chla_3d_grid[idx, :], title, fname)
 
     # 공간 보간 =================================================================
     lat_grid_dup = np.tile(lat_grid, (chla_3d_grid.shape[2], 1)).T[::-1, :]

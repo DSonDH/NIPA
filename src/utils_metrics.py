@@ -150,6 +150,17 @@ def calculate_metrics_regression(
 
         result_dict[f"corr_{infer_time}h"] = calculate_correlation(gt_tmp, infer_tmp)
 
+    # infer_time별로 rmse 계산
+    for i, infer_time in enumerate(cfg.infer_time_decoded):
+        assert gt.ndim == 4 and infer.ndim == 4
+
+        gt_tmp = gt[:, i, ...].reshape(gt.shape[0], -1)
+        infer_tmp = infer[:, i, ...].reshape(infer.shape[0], -1)
+
+        result_dict[f"rmse_{infer_time}h"] = np.sqrt(
+            np.mean((infer_tmp - gt_tmp) ** 2)
+        )
+
     result_dict["r2"] = r2_score(y_true=gt.flatten(), y_pred=infer.flatten())
 
     for k, v in result_dict.items():
