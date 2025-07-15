@@ -623,11 +623,6 @@ def draw_sample_scatter_chla_plot(
             cbar = fig.colorbar(cax, ax=ax, fraction=cbar_fraction, pad=cbar_pad)
             cbar.set_label("Number of data", weight=font_weight, fontsize=font_size)
             ax.plot(x_range, y_range, "r", lw=1, alpha=1.0)
-            ax.set_xlim(x_range)
-            ax.set_ylim(y_range)
-            ax.set_xlabel(xlabel, weight=font_weight, fontsize=font_size)
-            ax.set_ylabel(ylabel, weight=font_weight, fontsize=font_size)
-            ax.set_aspect("equal")
 
             # Trend line (linear regression)
             if len(tmp_gt_valid) > 1:
@@ -655,8 +650,8 @@ def draw_sample_scatter_chla_plot(
             )
             ax.set_xlim(0, max_value)
             ax.set_ylim(0, max_value)
-            ax.set_xlabel("Chl-a Ground Truth $(mg/m^3)$", fontsize=fs)
-            ax.set_ylabel("Chl-a Prediction $(mg/m^3)$", fontsize=fs)
+            ax.set_xlabel(xlabel, weight=font_weight, fontsize=font_size)
+            ax.set_ylabel(ylabel, weight=font_weight, fontsize=font_size)
             ax.set_title(
                 f"Chl-a Prediction for D+{day} Correlation: {corr:0.3f}", fontsize=fs
             )
@@ -770,10 +765,36 @@ def draw_sample_scatter_chla_plot(
 # ==============================================================================
 # ==============================================================================
 # ==============================================================================
+def get_real_time_NPP_images(cfg: OmegaConf):
+    """
+    get times of original images
+    TODO FIXME 실제 이미지가 연말연초에서 8일간격이 깨지므로, df를 기반으로
+    하드코딩해서 일일히 구해야함
+    """
+    images = glob.glob(f"{cfg.data_path}/NPP/**/*_SpaceTimeItp.png", recursive=True)
+    assert len(images) == 230, "image count mismatch with df length !"
+
+    # Sort images by date to ensure correct temporal order
+    images_sorted = sorted(
+        images,
+        key=lambda x: pd.to_datetime(
+            os.path.basename(x).split("_")[0], format="%Y%m%d"
+        ),
+    )
+
+    _indices_org = []
+    for img_path in images_sorted:
+        basename = os.path.basename(img_path)
+        time_str = basename.split("_")[0]
+        time = pd.to_datetime(time_str, format="%Y%m%d")
+        _indices_org.append(time)
+    _indices_org = pd.DatetimeIndex(_indices_org)
+
+    return _indices_org
 
 
 def draw_sample_NPP_images_Range8_32_8Each(
-    cfg: OmegaConf, gt_infer_or_None: dict, sampling_rate: int = 10
+    cfg: OmegaConf, gt_infer_or_None: dict, sampling_rate: int = 1
 ) -> None:
     if gt_infer_or_None is None:
         print("gt_infer_or_None is None, skipping sample image drawing.")
@@ -788,13 +809,9 @@ def draw_sample_NPP_images_Range8_32_8Each(
     times = gt_infer_or_None["times"]
     assert len(gt) == len(infer), "Ground truth and inference lengths do not match."
 
-    y_org = joblib.load(f"./data/chla_interp_finished.pkl")
-    _indices_org = pd.date_range(
-        start=cfg.experiment_start_date,
-        end=cfg.experiment_end_date,
-        freq=cfg.time_interval,
-        inclusive="left",
-    )
+    y_org = joblib.load(f"./data/NPP_interp_finished.pkl")
+
+    _indices_org = get_real_time_NPP_images(cfg)
 
     lat_range = (33.8, 34.8)
     lon_range = (125.5, 127.5)
@@ -804,23 +821,25 @@ def draw_sample_NPP_images_Range8_32_8Each(
     lat_grid_dup = np.tile(lat_grid, (y_org.shape[2], 1)).T[::-1, :]
     lon_grid_dup = np.tile(lon_grid, (y_org.shape[1], 1))
 
-    norm = LogNorm(vmin=0.01, vmax=20.0)  # vmin must be >0 for LogNorm
+    vmin = 0.01
+    vmax = 3000
     parallels = np.arange(33.7, 34.8, 0.3)
     meridians = np.arange(125.75, 127.65, 0.5)
     fs = 20  # font size
+    n_cols = gt.shape[1]
 
     # Draw only inference (prediction) maps for D+1, D+3, D+5 separately,
     # with gt-based masking
     for i in range(0, gt.shape[0], sampling_rate):
         time_idx = times[i]
+        assert time_idx in _indices_org
+        indices_org_now = _indices_org.get_loc(time_idx)
         time_YMD = time_idx.strftime("%Y-%m-%d")
 
-        for idx_ax, day in enumerate([1, 3, 5]):
+        for idx_ax in range(n_cols):
             tmp_infer = infer[i, idx_ax, ...]
-            # tmp_gt = gt[i, idx_ax, ...]
-            indices_org_future = time_idx + pd.Timedelta(day, unit="days")
-            idx_org_tmp = _indices_org.get_loc(indices_org_future)
-            tmp_gt_org = y_org[idx_org_tmp, :, :]
+            tmp_gt_org = y_org[indices_org_now + idx_ax + 1, :, :]
+            day = (_indices_org[indices_org_now + idx_ax + 1] - time_idx).days
 
             nan_mask = np.isnan(tmp_gt_org)
             tmp_infer[nan_mask] = np.nan
@@ -841,14 +860,15 @@ def draw_sample_NPP_images_Range8_32_8Each(
                 x,
                 y,
                 tmp_infer,
-                norm=norm,
                 cmap="jet",
                 shading="auto",
+                vmin=vmin,
+                vmax=vmax,
             )
             map.drawcoastlines()
             map.drawcountries()
             map.fillcontinents(color="lightgray")
-            ax.set_title(f"{time_YMD} Chl-a Prediction D+{day}", fontsize=fs + 2)
+            ax.set_title(f"{time_YMD} NPP Prediction D+{day}", fontsize=fs + 2)
 
             map.drawparallels(
                 parallels, labels=[1, 0, 0, 0], fontsize=fs, linewidth=0.1
@@ -860,11 +880,12 @@ def draw_sample_NPP_images_Range8_32_8Each(
             divider = make_axes_locatable(ax)
             cax = divider.append_axes("right", size="5%", pad=0.1)
             cb = fig.colorbar(img, cax=cax)
-            cb.set_ticks([0.01, 0.1, 1, 5, 10, 15, 20])
+            cb.set_ticks([0.01, 600, 1200, 1800, 2400, 3000])
             cb.ax.yaxis.set_major_formatter(plt.FormatStrFormatter("%.1f"))
             cb.ax.tick_params(labelsize=fs - 4)
-            cb.set_label("Chl-a $(mg/m^3)$", fontsize=fs, weight="bold")
+            cb.set_label("NPP $(mgC/m^2/day)$", fontsize=fs, weight="bold")
 
+            plt.tight_layout()
             plt.savefig(
                 f"./results/{cfg.exp_name}/{cfg.site}_{time_idx}_inferD{day}.png"
             )
@@ -889,27 +910,7 @@ def draw_sample_NPP_images(
 
     y_org = joblib.load(f"./data/NPP_interp_finished.pkl")
 
-    # get times of original images
-    # TODO FIXME 실제 이미지가 연말연초에서 8일간격이 깨지므로, df를 기반으로
-    # 하드코딩해서 일일히 구해야함
-    images = glob.glob(f"{cfg.data_path}/NPP/**/*_SpaceTimeItp.png", recursive=True)
-    assert len(images) == 230, "image count mismatch with df length !"
-
-    # Sort images by date to ensure correct temporal order
-    images_sorted = sorted(
-        images,
-        key=lambda x: pd.to_datetime(
-            os.path.basename(x).split("_")[0], format="%Y%m%d"
-        ),
-    )
-
-    _indices_org = []
-    for img_path in images_sorted:
-        basename = os.path.basename(img_path)
-        time_str = basename.split("_")[0]
-        time = pd.to_datetime(time_str, format="%Y%m%d")
-        _indices_org.append(time)
-    _indices_org = pd.DatetimeIndex(_indices_org)
+    _indices_org = get_real_time_NPP_images(cfg)
 
     lat_range = (33.8, 34.8)
     lon_range = (125.5, 127.5)
@@ -1031,7 +1032,7 @@ def draw_sample_NPP_images(
 
 
 def draw_sample_RMSE_NPP_images(
-    cfg: OmegaConf, gt_infer_or_None: dict, sampling_rate: int = 10
+    cfg: OmegaConf, gt_infer_or_None: dict, sampling_rate: int = 1
 ) -> None:
     if gt_infer_or_None is None:
         print("gt_infer_or_None is None, skipping sample image drawing.")
@@ -1046,27 +1047,25 @@ def draw_sample_RMSE_NPP_images(
     times = gt_infer_or_None["times"]
     assert len(gt) == len(infer), "Ground truth and inference lengths do not match."
 
-    y_org = joblib.load(f"./data/chla_interp_finished.pkl")
-    _indices_org = pd.date_range(
-        start=cfg.experiment_start_date,
-        end=cfg.experiment_end_date,
-        freq=cfg.time_interval,
-        inclusive="left",
-    )
+    y_org = joblib.load(f"./data/NPP_interp_finished.pkl")
+
+    _indices_org = get_real_time_NPP_images(cfg)
 
     lat_range = (33.8, 34.8)
     lon_range = (125.5, 127.5)
     interval = 0.0025
+    vmin = 0.01
+    vmax = 500
     lat_grid = np.arange(lat_range[0], lat_range[1] + interval, interval)
     lon_grid = np.arange(lon_range[0], lon_range[1] + interval, interval)
     lat_grid_dup = np.tile(lat_grid, (y_org.shape[2], 1)).T[::-1, :]
     lon_grid_dup = np.tile(lon_grid, (y_org.shape[1], 1))
 
-    norm = plt.Normalize(vmin=0, vmax=3.0)  # Even interval for RMSE visualization
+    norm = plt.Normalize(vmin=vmin, vmax=vmax)  # Even interval for RMSE visualization
     parallels = np.arange(33.7, 34.8, 0.3)
     meridians = np.arange(125.75, 127.65, 0.5)
     fs = 24  # font size
-    n_cols = 3
+    n_cols = 4
 
     # Prepare to collect RMSE maps for global average
     rmse_maps = []
@@ -1076,10 +1075,12 @@ def draw_sample_RMSE_NPP_images(
         #     break
 
         time_idx = times[i]
+        assert time_idx in _indices_org
+        indices_org_now = _indices_org.get_loc(time_idx)
         print(f"Now drawing {time_idx}")
 
         # ======================= Create figure and axes =======================
-        fig = plt.figure(figsize=(30, 10))
+        fig = plt.figure(figsize=(40, 10))
         grid = ImageGrid(
             fig,
             111,
@@ -1092,22 +1093,14 @@ def draw_sample_RMSE_NPP_images(
             cbar_pad=0.3,
         )
 
-        # 첫 행: 1, 3, 5일 infer 결과
         for idx_ax in range(n_cols):
-            if idx_ax == 0:
-                day = 1
-            elif idx_ax == 1:
-                day = 3
-            elif idx_ax == 2:
-                day = 5
+            tmp_gt_org = y_org[indices_org_now + idx_ax + 1, :, :]
+            day = (_indices_org[indices_org_now + idx_ax + 1] - time_idx).days
 
             ax = grid[idx_ax]
 
             tmp_infer = infer[i, idx_ax, ...]
             tmp_gt = gt[i, idx_ax, ...]
-            indices_org_future = time_idx + pd.Timedelta(day, unit=f"days")
-            idx_org_tmp = _indices_org.get_loc(indices_org_future)
-            tmp_gt_org = y_org[idx_org_tmp, :, :]
 
             nan_mask = np.isnan(tmp_gt_org)
             tmp_gt[nan_mask] = np.nan
@@ -1157,7 +1150,7 @@ def draw_sample_RMSE_NPP_images(
 
         cb = ax.cax.colorbar(img_rmse)
         ax.cax.toggle_label(True)
-        cb.set_ticks([0, 0.6, 1.2, 1.8, 2.4, 3.0])
+        cb.set_ticks(np.arange(0, vmax + 1, 100))
         cb.ax.yaxis.set_major_formatter(plt.FormatStrFormatter("%.1f"))
         cb.ax.tick_params(labelsize=fs)
         cb.set_label("RMSE $(mgC/m^2/day)$", fontsize=fs, weight="bold")
@@ -1166,29 +1159,33 @@ def draw_sample_RMSE_NPP_images(
         plt.close()
 
     # global average RMSE
-    assert len(rmse_maps) % 3 == 0
-    items_1h = [rmse_maps[i] for i in range(len(rmse_maps)) if i % 3 == 0]
-    items_3h = [rmse_maps[i] for i in range(len(rmse_maps)) if i % 3 == 1]
-    items_5h = [rmse_maps[i] for i in range(len(rmse_maps)) if i % 3 == 2]
+    assert len(rmse_maps) % 4 == 0
+    items_8h = [rmse_maps[i] for i in range(len(rmse_maps)) if i % 4 == 0]
+    items_16h = [rmse_maps[i] for i in range(len(rmse_maps)) if i % 4 == 1]
+    items_24h = [rmse_maps[i] for i in range(len(rmse_maps)) if i % 4 == 2]
+    items_32h = [rmse_maps[i] for i in range(len(rmse_maps)) if i % 4 == 3]
 
-    global_rmse_1h = np.nanmean(items_1h)
-    global_rmse_3h = np.nanmean(items_3h)
-    global_rmse_5h = np.nanmean(items_5h)
-    global_rmse_map_1h = np.nanmean(np.array(items_1h), axis=0)
-    global_rmse_map_3h = np.nanmean(np.array(items_3h), axis=0)
-    global_rmse_map_5h = np.nanmean(np.array(items_5h), axis=0)
+    global_rmse_8h = np.nanmean(items_8h)
+    global_rmse_16h = np.nanmean(items_16h)
+    global_rmse_24h = np.nanmean(items_24h)
+    global_rmse_32h = np.nanmean(items_32h)
+    global_rmse_map_8h = np.nanmean(np.array(items_8h), axis=0)
+    global_rmse_map_16h = np.nanmean(np.array(items_16h), axis=0)
+    global_rmse_map_24h = np.nanmean(np.array(items_24h), axis=0)
+    global_rmse_map_32h = np.nanmean(np.array(items_32h), axis=0)
 
     # Draw global average RMSE maps for 1d, 3d, 5d in a single row with one colorbar on the right
     global_rmse_maps = [
-        (global_rmse_map_1h, global_rmse_1h, "1d"),
-        (global_rmse_map_3h, global_rmse_3h, "3d"),
-        (global_rmse_map_5h, global_rmse_5h, "5d"),
+        (global_rmse_map_8h, global_rmse_8h, "8d"),
+        (global_rmse_map_16h, global_rmse_16h, "16d"),
+        (global_rmse_map_24h, global_rmse_24h, "24d"),
+        (global_rmse_map_32h, global_rmse_32h, "32d"),
     ]
-    fig = plt.figure(figsize=(30, 10))
+    fig = plt.figure(figsize=(40, 10))
     grid = ImageGrid(
         fig,
         111,
-        nrows_ncols=(1, 3),
+        nrows_ncols=(1, 4),
         axes_pad=0.6,
         share_all=True,
         cbar_location="right",
@@ -1221,7 +1218,7 @@ def draw_sample_RMSE_NPP_images(
         map_global.drawcountries()
         map_global.fillcontinents(color="lightgray")
         ax.set_title(
-            f"Chl-a Prediction for (D+{label})\n(RMSE={rmse_scalar:.3f})",
+            f"NPP Prediction for (D+{label})\n(RMSE={rmse_scalar:.3f})",
             fontsize=fs + 2,
         )
         if idx == 0:
@@ -1232,7 +1229,7 @@ def draw_sample_RMSE_NPP_images(
             meridians, labels=[0, 0, 0, 1], fontsize=fs, linewidth=0.1
         )
     cb = grid.cbar_axes[0].colorbar(img_global)
-    cb.set_ticks([0, 0.6, 1.2, 1.8, 2.4, 3.0])
+    cb.set_ticks(np.arange(0, vmax + 1, 100))
     cb.ax.yaxis.set_major_formatter(plt.FormatStrFormatter("%.1f"))
     cb.ax.tick_params(labelsize=fs)
     cb.set_label(f"RMSE $(mgC/m^2/day)$", fontsize=fs, weight="bold")
@@ -1241,7 +1238,7 @@ def draw_sample_RMSE_NPP_images(
 
 
 def draw_sample_scatter_NPP_plot(
-    cfg: OmegaConf, gt_infer_or_None: dict, sampling_rate: int = 10
+    cfg: OmegaConf, gt_infer_or_None: dict, sampling_rate: int = 1
 ) -> None:
     if gt_infer_or_None is None:
         print("gt_infer_or_None is None, skipping sample image drawing.")
@@ -1256,18 +1253,14 @@ def draw_sample_scatter_NPP_plot(
     times = gt_infer_or_None["times"]
     assert len(gt) == len(infer), "Ground truth and inference lengths do not match."
 
-    y_org = joblib.load(f"./data/chla_interp_finished.pkl")
-    _indices_org = pd.date_range(
-        start=cfg.experiment_start_date,
-        end=cfg.experiment_end_date,
-        freq=cfg.time_interval,
-        inclusive="left",
-    )
+    y_org = joblib.load(f"./data/NPP_interp_finished.pkl")
+
+    _indices_org = get_real_time_NPP_images(cfg)
 
     fs = 24  # font size
-    n_cols = 3
+    n_cols = 4
     counts = 300  # Number of bins for histogram
-    max_value = 15
+    max_value = 3000
     x_range = (0.01, max_value)
     y_range = (0.01, max_value)
 
@@ -1275,6 +1268,8 @@ def draw_sample_scatter_NPP_plot(
     global_maps = []
     for i in range(0, gt.shape[0], sampling_rate):
         time_idx = times[i]
+        assert time_idx in _indices_org
+        indices_org_now = _indices_org.get_loc(time_idx)
         print(f"Now drawing {time_idx}")
 
         fig, axes = plt.subplots(1, n_cols, figsize=(10 * n_cols, 8))
@@ -1282,18 +1277,14 @@ def draw_sample_scatter_NPP_plot(
             axes = [axes]
 
         for idx_ax in range(n_cols):
-            if idx_ax == 0:
-                day = 1
-            elif idx_ax == 1:
-                day = 3
-            elif idx_ax == 2:
-                day = 5
+            # TODO FIXME 실제 8일 간격이 아닐 수 있으므로 직접 찾기
+            # org는 8일 간격임. (예측시간이 내년으로 넘어가면 깨짐!!!)
+            # print(time_idx, _indices_org[indices_org_now + idx_ax + 1])
+            tmp_gt_org = y_org[indices_org_now + idx_ax + 1, :, :]
+            day = (_indices_org[indices_org_now + idx_ax + 1] - time_idx).days
 
             tmp_infer = infer[i, idx_ax, ...]
             tmp_gt = gt[i, idx_ax, ...]
-            indices_org_future = time_idx + pd.Timedelta(day, unit=f"days")
-            idx_org_tmp = _indices_org.get_loc(indices_org_future)
-            tmp_gt_org = y_org[idx_org_tmp, :, :]
 
             nan_mask = np.isnan(tmp_gt_org)
             tmp_gt[nan_mask] = np.nan
@@ -1341,11 +1332,6 @@ def draw_sample_scatter_NPP_plot(
             cbar = fig.colorbar(cax, ax=ax, fraction=cbar_fraction, pad=cbar_pad)
             cbar.set_label("Number of data", weight=font_weight, fontsize=font_size)
             ax.plot(x_range, y_range, "r", lw=1, alpha=1.0)
-            ax.set_xlim(x_range)
-            ax.set_ylim(y_range)
-            ax.set_xlabel(xlabel, weight=font_weight, fontsize=font_size)
-            ax.set_ylabel(ylabel, weight=font_weight, fontsize=font_size)
-            ax.set_aspect("equal")
 
             # Trend line (linear regression)
             if len(tmp_gt_valid) > 1:
@@ -1373,8 +1359,9 @@ def draw_sample_scatter_NPP_plot(
             )
             ax.set_xlim(0, max_value)
             ax.set_ylim(0, max_value)
-            ax.set_xlabel("NPP Ground Truth $(mgC/m^2/day)$", fontsize=fs)
-            ax.set_ylabel("NPP Prediction $(mgC/m^2/day)$", fontsize=fs)
+            ax.set_xlabel(xlabel, weight=font_weight, fontsize=font_size)
+            ax.set_ylabel(ylabel, weight=font_weight, fontsize=font_size)
+
             ax.set_title(
                 f"NPP Prediction for D+{day} Correlation: {corr:0.3f}", fontsize=fs
             )
@@ -1382,8 +1369,11 @@ def draw_sample_scatter_NPP_plot(
             ax.tick_params(labelsize=fs)
             ax.grid(True, linestyle="--", alpha=0.5)
             ax.set_aspect("equal", adjustable="box")
-            ax.set_xticks(np.arange(0, max_value + 1, 5))
-            ax.set_yticks(np.arange(0, max_value + 1, 5))
+
+            # Limit x and y ticks to 4 evenly spaced values
+            ax.set_xticks(np.linspace(0, x_range[1], 4))
+            ax.set_yticks(np.linspace(0, y_range[1], 4))
+
             ax.xaxis.set_major_formatter(plt.FormatStrFormatter("%.1f"))
             ax.yaxis.set_major_formatter(plt.FormatStrFormatter("%.1f"))
 
@@ -1396,11 +1386,13 @@ def draw_sample_scatter_NPP_plot(
     fig, axes = plt.subplots(1, n_cols, figsize=(10 * n_cols, 10))
     for idx_ax in range(n_cols):
         if idx_ax == 0:
-            day = 1
+            day = 8
         elif idx_ax == 1:
-            day = 3
+            day = 16
         elif idx_ax == 2:
-            day = 5
+            day = 24
+        elif idx_ax == 3:
+            day = 32
 
         # Collect all gt/infer for this day across all samples
         gt_all = []
@@ -1415,11 +1407,11 @@ def draw_sample_scatter_NPP_plot(
         global_gt_valid = global_gt[valid_mask]
         global_infer_valid = global_infer[valid_mask]
 
-        hist_bins = counts * 3  # TODO: 2
+        hist_bins = counts * 2  # TODO: 2
         x_range = (0.01, max_value)
         y_range = (0.01, max_value)
         cbar_min = 1
-        cbar_max = counts * 3  # TODO: 2
+        cbar_max = counts * 2  # TODO: 2
         cbar_fraction = 0.046
         cbar_pad = 0.04
         font_weight = "bold"
@@ -1442,10 +1434,6 @@ def draw_sample_scatter_NPP_plot(
         cbar = fig.colorbar(cax, ax=ax, fraction=cbar_fraction, pad=cbar_pad)
         cbar.set_label("Number of data", weight=font_weight, fontsize=font_size)
         ax.plot(x_range, y_range, "r", lw=1, alpha=1.0)
-        ax.set_xlim(x_range)
-        ax.set_ylim(y_range)
-        ax.set_xlabel(xlabel, weight=font_weight, fontsize=font_size)
-        ax.set_ylabel(ylabel, weight=font_weight, fontsize=font_size)
         ax.set_aspect("equal")
         # Trend line (linear regression)
         if len(global_gt_valid) > 1:
@@ -1465,16 +1453,16 @@ def draw_sample_scatter_NPP_plot(
 
         ax.set_xlim(0, max_value)
         ax.set_ylim(0, max_value)
-        ax.set_xlabel("NPP Ground Truth $(mgC/m^2/day)$", fontsize=fs)
-        ax.set_ylabel("NPP Prediction $(mgC/m^2/day)$", fontsize=fs)
+        ax.set_xlabel(xlabel, weight=font_weight, fontsize=font_size)
+        ax.set_ylabel(ylabel, weight=font_weight, fontsize=font_size)
         ax.set_title(f"D+{day} 2023 Average Corr: {corr:.3f}", fontsize=fs)
         # ax.legend(fontsize=fs)
         ax.tick_params(labelsize=fs)
         ax.grid(True, linestyle="--", alpha=0.5)
         ax.set_aspect("equal", adjustable="box")
-        ax.set_xticks(np.arange(0, max_value + 1, 5))
+        ax.set_xticks(np.linspace(0, x_range[1], 4))
         if idx_ax == 0:
-            ax.set_yticks(np.arange(0, max_value + 1, 5))
+            ax.set_yticks(np.linspace(0, y_range[1], 4))
         ax.xaxis.set_major_formatter(plt.FormatStrFormatter("%.1f"))
         ax.yaxis.set_major_formatter(plt.FormatStrFormatter("%.1f"))
 

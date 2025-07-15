@@ -14,9 +14,9 @@ from omegaconf import DictConfig, OmegaConf
 from utils_train import get_evaluation_results_with_y, load_model
 from model.load_model import get_estimator
 from utils_visualize import (
-    draw_sample_chla_images,
-    draw_sample_chla_images_135each,
-    draw_sample_RMSE_chla_images,
+    draw_sample_NPP_images,
+    draw_sample_NPP_images_Range8_32_8Each,
+    draw_sample_RMSE_NPP_images,
     draw_sample_scatter_NPP_plot,
 )
 
@@ -24,10 +24,8 @@ from utils_visualize import (
 if __name__ == "__main__":
 
     station = "Jeonnam"
-    exp_name = ""
+    exp_name = "PredFormer_NPP"
 
-    1
-    
     if not os.path.exists(f"results/{exp_name}"):
         os.makedirs(f"results/{exp_name}")
 
@@ -40,11 +38,11 @@ if __name__ == "__main__":
 
     yTe_inferTe_dfTe_path = [
         item for item in os.listdir(log_path) if item.startswith("yTe_inferTe")
-    ][0]
+    ][-1]
     yTe_inferTe_dfTe = joblib.load(f"{log_path}/{yTe_inferTe_dfTe_path}")
 
-    y_te = yTe_inferTe_dfTe["y_te"]
-    infer_te = yTe_inferTe_dfTe["infer_te"]
+    y_te = yTe_inferTe_dfTe["gt"]
+    infer_te = yTe_inferTe_dfTe["infer"]
     times = yTe_inferTe_dfTe["times"]
 
     assert len(y_te) == len(infer_te) == len(times), "Length mismatch in test data"
@@ -52,34 +50,32 @@ if __name__ == "__main__":
     # data_providers = joblib.load(f"{log_path}/data_providers_cv1.h5")
     # dataset_te = data_providers["dataset_te"]
 
+    # draw_sample_NPP_images_Range8_32_8Each(
+    #     cfg,
+    #     gt_infer_or_None={
+    #         "gt": y_te,
+    #         "infer": infer_te,
+    #         "times": times,
+    #     },
+    # )
 
-    draw_sample_chla_images_135each(
-        cfg,
-        gt_infer_or_None={
-            "gt": y_te,
-            "infer": infer_te,
-            "times": times,
-        },
-    )
+    # draw_sample_NPP_images(
+    #     cfg,
+    #     gt_infer_or_None={
+    #         "gt": y_te,
+    #         "infer": infer_te,
+    #         "times": times,
+    #     },
+    # )
 
-
-    draw_sample_chla_images(
-        cfg,
-        gt_infer_or_None={
-            "gt": y_te,
-            "infer": infer_te,
-            "times": times,
-        },
-    )
-
-    draw_sample_RMSE_chla_images(
-        cfg,
-        gt_infer_or_None={
-            "gt": y_te,
-            "infer": infer_te,
-            "times": times,
-        },
-    )
+    # draw_sample_RMSE_NPP_images(
+    #     cfg,
+    #     gt_infer_or_None={
+    #         "gt": y_te,
+    #         "infer": infer_te,
+    #         "times": times,
+    #     },
+    # )
 
     draw_sample_scatter_NPP_plot(
         cfg,
