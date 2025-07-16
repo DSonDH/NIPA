@@ -81,7 +81,6 @@ class Dataset_NIPA(Dataset):
         2. apply scaler
         3. apply lagging and future data
         4. remove nan
-        5. make 3d data
     """
 
     def __init__(

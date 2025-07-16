@@ -60,30 +60,29 @@ if __name__ == "__main__":
         },
     )
 
+    draw_sample_images(
+        cfg,
+        gt_infer_or_None={
+            "gt": y_te,
+            "infer": infer_te,
+            "times": times,
+        },
+    )
 
-    # draw_sample_images(
-    #     cfg,
-    #     gt_infer_or_None={
-    #         "gt": y_te,
-    #         "infer": infer_te,
-    #         "times": times,
-    #     },
-    # )
+    draw_sample_RMSE_images(
+        cfg,
+        gt_infer_or_None={
+            "gt": y_te,
+            "infer": infer_te,
+            "times": times,
+        },
+    )
 
-    # draw_sample_RMSE_images(
-    #     cfg,
-    #     gt_infer_or_None={
-    #         "gt": y_te,
-    #         "infer": infer_te,
-    #         "times": times,
-    #     },
-    # )
-
-    # draw_sample_scatter_plot(
-    #     cfg,
-    #     gt_infer_or_None={
-    #         "gt": y_te,
-    #         "infer": infer_te,
-    #         "times": times,
-    #     },
-    # )
+    draw_sample_scatter_plot(
+        cfg,
+        gt_infer_or_None={
+            "gt": y_te,
+            "infer": infer_te,
+            "times": times,
+        },
+    )

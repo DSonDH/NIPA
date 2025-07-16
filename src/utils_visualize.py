@@ -840,7 +840,7 @@ def draw_sample_NPP_images_Range8_32_8Each(
             tmp_infer = infer[i, idx_ax, ...]
             tmp_gt_org = y_org[indices_org_now + idx_ax + 1, :, :]
             day = (_indices_org[indices_org_now + idx_ax + 1] - time_idx).days
-
+ 
             nan_mask = np.isnan(tmp_gt_org)
             tmp_infer[nan_mask] = np.nan
 

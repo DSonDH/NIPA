@@ -50,32 +50,32 @@ if __name__ == "__main__":
     # data_providers = joblib.load(f"{log_path}/data_providers_cv1.h5")
     # dataset_te = data_providers["dataset_te"]
 
-    # draw_sample_NPP_images_Range8_32_8Each(
-    #     cfg,
-    #     gt_infer_or_None={
-    #         "gt": y_te,
-    #         "infer": infer_te,
-    #         "times": times,
-    #     },
-    # )
+    draw_sample_NPP_images_Range8_32_8Each(
+        cfg,
+        gt_infer_or_None={
+            "gt": y_te,
+            "infer": infer_te,
+            "times": times,
+        },
+    )
 
-    # draw_sample_NPP_images(
-    #     cfg,
-    #     gt_infer_or_None={
-    #         "gt": y_te,
-    #         "infer": infer_te,
-    #         "times": times,
-    #     },
-    # )
+    draw_sample_NPP_images(
+        cfg,
+        gt_infer_or_None={
+            "gt": y_te,
+            "infer": infer_te,
+            "times": times,
+        },
+    )
 
-    # draw_sample_RMSE_NPP_images(
-    #     cfg,
-    #     gt_infer_or_None={
-    #         "gt": y_te,
-    #         "infer": infer_te,
-    #         "times": times,
-    #     },
-    # )
+    draw_sample_RMSE_NPP_images(
+        cfg,
+        gt_infer_or_None={
+            "gt": y_te,
+            "infer": infer_te,
+            "times": times,
+        },
+    )
 
     draw_sample_scatter_NPP_plot(
         cfg,
