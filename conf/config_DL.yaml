@@ -1,4 +1,4 @@
-exp_name: PredFormer_NPP
+exp_name: PredFormer_NPP_debug
 
 # GPU
 use_gpu: true # use gpu

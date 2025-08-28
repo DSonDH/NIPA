@@ -1,7 +1,7 @@
 from omegaconf import OmegaConf
 from model import (
     dnn,
-    lstm,
+    # lstm,
     multimodal_fusion,
     ImageNetwork_using_torch_vision_backbone,
     MogaNet,
